@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Sistema
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Datos del negocio (ventas, respaldos, sesion de WhatsApp)
+*.db
+*.sqlite
+*.sqlite3
+respaldos/
+respaldo*/
+*.bak
+.wwebjs_auth/
+.wwebjs_cache/

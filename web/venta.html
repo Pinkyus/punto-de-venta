@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caja</title>
+<style>
+  :root {
+    --fondo: #f4f5f7;
+    --panel: #ffffff;
+    --borde: #dcdfe4;
+    --texto: #1a1d21;
+    --suave: #6b7280;
+    --acento: #1668dc;
+    --ok: #15803d;
+    --alerta: #b91c1c;
+    --prep: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; gap: 12px; padding: 12px;
+    background: var(--fondo); color: var(--texto);
+    font: 15px/1.4 "Segoe UI", system-ui, sans-serif;
+  }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .izq { flex: 1.15; }
+  .der { flex: 1; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--borde);
+    border-radius: 10px; padding: 14px; display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase;
+       letter-spacing: .06em; color: var(--suave); font-weight: 600; }
+
+  #buscar {
+    width: 100%; padding: 14px 16px; font-size: 20px;
+    border: 2px solid var(--borde); border-radius: 8px; outline: none;
+  }
+  #buscar:focus { border-color: var(--acento); }
+
+  .lista { overflow-y: auto; flex: 1; margin-top: 10px; }
+  .art {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 11px 12px; margin-bottom: 6px; cursor: pointer;
+    background: #fff; border: 1px solid var(--borde); border-radius: 8px;
+    font: inherit; text-align: left; color: inherit;
+  }
+  .art:hover, .art.sel { border-color: var(--acento); background: #eef4fe; }
+  .art .nom { flex: 1; font-weight: 500; }
+  .art .pre { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .etq { font-size: 11px; padding: 2px 7px; border-radius: 20px; font-weight: 600; }
+  .etq.prep { background: #fef3c7; color: var(--prep); }
+  .etq.sin  { background: #fee2e2; color: var(--alerta); }
+  .etq.opc  { background: #e6effd; color: var(--acento); }
+  .stk { font-size: 12px; color: var(--suave); min-width: 54px; text-align: right; }
+
+  #carro { overflow-y: auto; flex: 1; }
+  .fila {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 0; border-bottom: 1px solid #eef0f3;
+  }
+  .fila .nom { flex: 1; }
+  .fila .uni { font-size: 12px; color: var(--suave); }
+  .cant { display: flex; align-items: center; gap: 4px; }
+  .cant button {
+    width: 30px; height: 30px; border: 1px solid var(--borde); background: #fff;
+    border-radius: 6px; cursor: pointer; font-size: 17px; line-height: 1; color: inherit;
+  }
+  .cant button:hover { border-color: var(--acento); color: var(--acento); }
+  .cant span { min-width: 30px; text-align: center; font-weight: 600;
+               font-variant-numeric: tabular-nums; }
+  .sub { min-width: 84px; text-align: right; font-weight: 600;
+         font-variant-numeric: tabular-nums; }
+  .quitar { border: none; background: none; cursor: pointer; color: var(--suave);
+            font-size: 18px; padding: 0 4px; }
+  .quitar:hover { color: var(--alerta); }
+
+  .total { display: flex; justify-content: space-between; align-items: baseline;
+           padding: 14px 0 4px; border-top: 2px solid var(--texto); margin-top: 6px; }
+  .total .n { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .desglose { display: flex; justify-content: space-between;
+              font-size: 12px; color: var(--suave); }
+
+  .pagos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .pagos button {
+    padding: 15px 8px; border-radius: 8px; border: 1px solid var(--borde);
+    background: #fff; cursor: pointer; font: inherit; font-weight: 600; color: inherit;
+  }
+  .pagos button:hover:not(:disabled) { border-color: var(--acento); background: #eef4fe; }
+  .pagos button:disabled { opacity: .4; cursor: not-allowed; }
+  .pagos .tec { display: block; font-size: 11px; color: var(--suave); font-weight: 400; }
+
+  .resumen { display: flex; gap: 8px; margin-top: 10px; font-size: 13px; }
+  .resumen div { flex: 1; background: #f8f9fb; border: 1px solid var(--borde);
+                 border-radius: 8px; padding: 8px 10px; }
+  .resumen b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+  .capa {
+    position: fixed; inset: 0; background: rgba(15,18,22,.55);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .capa.ver { display: flex; }
+  .caja { background: #fff; border-radius: 14px; padding: 26px; width: 100%;
+          max-width: 420px; text-align: center; }
+  .caja h3 { margin: 0 0 16px; font-size: 19px; }
+  .caja input {
+    width: 100%; padding: 14px; font-size: 26px; text-align: center;
+    border: 2px solid var(--borde); border-radius: 8px; outline: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .caja input:focus { border-color: var(--acento); }
+  .botones { display: flex; gap: 8px; margin-top: 16px; }
+  .botones button { flex: 1; padding: 13px; border-radius: 8px; cursor: pointer;
+                    font: inherit; font-weight: 600; border: 1px solid var(--borde);
+                    background: #fff; color: inherit; }
+  .botones .primario { background: var(--acento); color: #fff; border-color: var(--acento); }
+  /* Billetes: un clic pone con cuanto paga. Los que no alcanzan se apagan. */
+  .billetes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .billetes button { padding: 12px 6px; border-radius: 8px; cursor: pointer; font: inherit;
+                     font-weight: 700; font-size: 17px; border: 1px solid var(--borde);
+                     background: #f6f8fb; color: inherit; font-variant-numeric: tabular-nums; }
+  .billetes button:hover { border-color: var(--acento); background: #eef4fe; }
+  .billetes button.on { border-color: var(--acento); background: var(--acento); color: #fff; }
+  .billetes button:disabled { opacity: .35; cursor: default; }
+  .billetes .justo { grid-column: 1 / -1; background: #fff; }
+  .ef-vuelto { margin-top: 14px; min-height: 52px; font-size: 15px; color: var(--suave); }
+  .ef-vuelto b { display: block; font-size: 38px; line-height: 1.1; color: var(--ok);
+                 font-variant-numeric: tabular-nums; }
+  .ef-vuelto.falta b { color: var(--alerta); }
+
+  .opc-elegidas { display: block; font-size: 12px; color: var(--prep);
+                  font-weight: 600; }
+
+  .grupo-opc { margin-bottom: 16px; }
+  .grupo-cab { display: flex; justify-content: space-between; align-items: baseline;
+               font-weight: 600; font-size: 14px; margin-bottom: 6px;
+               padding-bottom: 5px; border-bottom: 1px solid var(--borde); }
+  .grupo-cab span { font-size: 11px; color: var(--suave); font-weight: 400;
+                    text-transform: uppercase; letter-spacing: .05em; }
+  .opc { display: flex; align-items: center; gap: 9px; padding: 9px 10px;
+         border: 1px solid var(--borde); border-radius: 7px; margin-bottom: 5px;
+         cursor: pointer; font-size: 15px; }
+  .opc:hover { border-color: var(--acento); background: #f6f9fe; }
+  .opc.on { border-color: var(--acento); background: #eef4fe; }
+  /* Los subgrupos van sangrados bajo la opcion que los abrio, con una
+     linea a la izquierda que muestra de que cuelgan. */
+  .grupo-opc.nivel-1, .grupo-opc.nivel-2, .grupo-opc.nivel-3 {
+    margin: 2px 0 10px 22px; padding-left: 12px;
+    border-left: 3px solid #cfe0fb;
+  }
+  .grupo-opc.nivel-1 .grupo-cab, .grupo-opc.nivel-2 .grupo-cab { font-size: 13px; }
+  .opc input { width: 17px; height: 17px; cursor: pointer; margin: 0; }
+  .opc .n { flex: 1; }
+  .opc .e { color: var(--ok); font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Opciones con stock propio (una bebida): cuantas quedan, y en rojo si
+     no queda ninguna. Se puede vender igual, como con los articulos. */
+  .opc .stk { font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+  .opc.agotada .n { color: var(--suave); }
+
+  .pedido { font-size: 72px; font-weight: 700; color: var(--acento); line-height: 1; }
+  .vuelto { font-size: 40px; font-weight: 700; color: var(--ok);
+            font-variant-numeric: tabular-nums; }
+  .aviso { margin-top: 10px; font-size: 13px; color: var(--suave); }
+
+  .respaldo { display: flex; align-items: center; gap: 10px; margin-top: 10px;
+              padding-top: 10px; border-top: 1px solid #eef0f3; font-size: 12px;
+              color: var(--suave); }
+  .respaldo span { flex: 1; }
+  .respaldo span.viejo { color: var(--alerta); font-weight: 600; }
+  .respaldo button { padding: 5px 10px; font-size: 12px; border: 1px solid var(--borde);
+                     background: #fff; border-radius: 6px; cursor: pointer;
+                     font-family: inherit; color: inherit; }
+  .respaldo button:hover:not(:disabled) { border-color: var(--acento); color: var(--acento); }
+  .respaldo button:disabled { opacity: .5; cursor: default; }
+
+  .barra { display: flex; justify-content: space-between; align-items: center;
+           font-size: 12px; color: var(--suave); }
+  .barra a { color: var(--acento); text-decoration: none; }
+  .vacio { color: var(--suave); text-align: center; padding: 26px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="col izq">
+  <div class="panel" style="flex:1">
+    <h2>Articulos</h2>
+    <input id="buscar" placeholder="Buscar por nombre o codigo..." autocomplete="off">
+    <div class="lista" id="lista"></div>
+  </div>
+</div>
+
+<div class="col der">
+  <div class="panel" style="flex:1">
+    <div class="barra">
+      <h2 style="margin:0">Venta actual</h2>
+      <span>
+        <a href="#" onclick="abrirPedidos(true); return false">Pantalla de pedidos</a>
+        &nbsp;·&nbsp;
+        <a href="/turno">Turno</a>
+        &nbsp;·&nbsp;
+        <a href="/articulos">Articulos</a>
+        &nbsp;·&nbsp;
+        <a href="/whatsapp">WhatsApp</a>
+      </span>
+    </div>
+    <div id="carro"><div class="vacio">Sin articulos todavia</div></div>
+
+    <div class="desglose">
+      <span>Neto <b id="neto">$0</b></span>
+      <span>IVA <b id="iva">$0</b></span>
+    </div>
+    <div class="total"><span>TOTAL</span><span class="n" id="total">$0</span></div>
+
+    <div class="pagos">
+      <button onclick="cobrar('efectivo')" id="b1">Efectivo<span class="tec">F1</span></button>
+      <button onclick="cobrar('debito')"   id="b2">Debito<span class="tec">F2</span></button>
+      <button onclick="cobrar('credito')"  id="b3">Credito<span class="tec">F3</span></button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="barra" style="margin-bottom:8px">
+      <h2 style="margin:0" id="t-titulo">Turno</h2>
+      <a href="/turno" id="t-enlace"></a>
+    </div>
+    <div class="resumen">
+      <div>Efectivo<b id="t-efectivo">$0</b></div>
+      <div>Debito<b id="t-debito">$0</b></div>
+      <div>Credito<b id="t-credito">$0</b></div>
+      <div>Ventas<b id="t-cant">0</b></div>
+    </div>
+    <div class="respaldo">
+      <span id="r-estado">Respaldo: comprobando...</span>
+      <button onclick="respaldarAhora()" id="r-boton">Respaldar ahora</button>
+    </div>
+  </div>
+</div>
+
+<div class="capa" id="capa-opciones">
+  <div class="caja" style="max-width:520px; text-align:left">
+    <h3 id="opc-titulo" style="text-align:center"></h3>
+    <div id="opc-grupos" style="max-height:56vh; overflow-y:auto"></div>
+    <div style="display:flex; justify-content:space-between; align-items:baseline;
+                margin-top:14px; padding-top:12px; border-top:2px solid var(--texto)">
+      <span style="font-weight:600">Precio</span>
+      <span id="opc-precio" style="font-size:24px; font-weight:700"></span>
+    </div>
+    <div class="botones">
+      <button onclick="cerrarCapa()">Cancelar</button>
+      <button class="primario" onclick="confirmarOpciones()">Agregar</button>
+    </div>
+  </div>
+</div>
+
+<div class="capa" id="capa-efectivo">
+  <div class="caja">
+    <h3>Total a pagar: <span id="ef-total"></span></h3>
+    <input id="ef-recibido" type="number" inputmode="numeric" placeholder="Con cuanto paga"
+           oninput="pintarVuelto()">
+    <div class="billetes" id="ef-billetes">
+      <button type="button" data-monto="1000" onclick="billete(1000)">$1.000</button>
+      <button type="button" data-monto="2000" onclick="billete(2000)">$2.000</button>
+      <button type="button" data-monto="5000" onclick="billete(5000)">$5.000</button>
+      <button type="button" data-monto="10000" onclick="billete(10000)">$10.000</button>
+      <button type="button" data-monto="20000" onclick="billete(20000)">$20.000</button>
+      <button type="button" data-monto="justo" onclick="billete('justo')">Justo</button>
+    </div>
+    <div class="ef-vuelto" id="ef-vuelto"></div>
+    <div class="botones">
+      <button onclick="cerrarCapa()">Cancelar</button>
+      <button class="primario" onclick="confirmarEfectivo()">Cobrar</button>
+    </div>
+    <div class="aviso">Dejalo vacio si no necesitas calcular vuelto</div>
+  </div>
+</div>
+
+<div class="capa" id="capa-listo">
+  <div class="caja">
+    <div id="listo-pedido"></div>
+    <div id="listo-vuelto"></div>
+    <div id="listo-wsp" style="display:none; margin-top:16px">
+      <div class="aviso" style="margin:0 0 6px">Avisar por WhatsApp cuando este listo (opcional)</div>
+      <input id="listo-telefono" type="tel" inputmode="numeric" placeholder="9 1234 5678"
+             autocomplete="off" style="font-size:22px">
+      <div class="aviso" id="listo-wsp-msg" style="min-height:16px"></div>
+    </div>
+    <div class="botones"><button class="primario" onclick="siguienteVenta()">Siguiente (Enter)</button></div>
+  </div>
+</div>
+
+<script>
+const plata = n => "$" + (n || 0).toLocaleString("es-CL");
+
+let articulos = [];
+let filtrados = [];
+let carro = [];
+let seleccion = 0;
+let medioPendiente = null;
+
+const $ = id => document.getElementById(id);
+
+async function cargarArticulos() {
+  articulos = await (await fetch("/api/articulos")).json();
+  filtrar();
+}
+
+function filtrar() {
+  const q = $("buscar").value.trim().toLowerCase();
+  filtrados = q
+    ? articulos.filter(a =>
+        a.nombre.toLowerCase().includes(q) ||
+        (a.codigo || "").toLowerCase().includes(q))
+    : articulos;
+  seleccion = 0;
+  pintarLista();
+}
+
+function pintarLista() {
+  const c = $("lista");
+  if (!filtrados.length) {
+    c.innerHTML = '<div class="vacio">Nada coincide</div>';
+    return;
+  }
+  c.innerHTML = filtrados.map((a, i) => {
+    const sinStock = a.controla_stock && a.stock <= 0;
+    return `<button class="art ${i === seleccion ? "sel" : ""}" onclick="agregar(${a.id})">
+      <span class="nom">${escapar(a.nombre)}</span>
+      ${a.grupos && a.grupos.length ? '<span class="etq opc">a elegir</span>' : ""}
+      ${a.requiere_preparacion ? '<span class="etq prep">se prepara</span>' : ""}
+      ${sinStock ? '<span class="etq sin">sin stock</span>' : ""}
+      <span class="stk">${a.controla_stock ? a.stock + " u." : ""}</span>
+      <span class="pre">${plata(a.precio)}</span>
+    </button>`;
+  }).join("");
+  const sel = c.querySelector(".sel");
+  if (sel) sel.scrollIntoView({ block: "nearest" });
+}
+
+function escapar(s) {
+  return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Dos veces el mismo articulo con opciones distintas son lineas distintas
+// del carro. La clave las separa.
+function claveLinea(articuloId, opciones) {
+  return articuloId + "|" + [...opciones].sort((a, b) => a - b).join(",");
+}
+
+function agregar(id) {
+  const a = articulos.find(x => x.id === id);
+  if (!a) return;
+  if (a.grupos && a.grupos.length) { pedirOpciones(a); return; }
+  meterAlCarro(a, []);
+}
+
+function meterAlCarro(a, opciones) {
+  const clave = claveLinea(a.id, opciones.map(o => o.id));
+  const linea = carro.find(l => l.clave === clave);
+  if (linea) {
+    linea.cantidad++;
+  } else {
+    const extra = opciones.reduce((s, o) => s + o.precio_extra, 0);
+    carro.push({
+      clave, articulo_id: a.id, nombre: a.nombre,
+      precio: a.precio + extra, cantidad: 1,
+      prep: a.requiere_preparacion,
+      opciones: opciones.map(o => ({ id: o.id, nombre: o.nombre, padre: o.padre || null }))
+    });
+  }
+  pintarCarro();
+  $("buscar").value = "";
+  filtrar();
+  $("buscar").focus();
+}
+
+function cambiar(clave, d) {
+  const l = carro.find(x => x.clave === clave);
+  if (!l) return;
+  l.cantidad += d;
+  if (l.cantidad <= 0) carro = carro.filter(x => x.clave !== clave);
+  pintarCarro();
+}
+
+function quitar(clave) {
+  carro = carro.filter(x => x.clave !== clave);
+  pintarCarro();
+}
+
+// ------------------------------------------------------- selector de opciones
+// Las opciones son un arbol: marcar una puede desplegar mas grupos debajo.
+// El estado vive en un Set de ids y el dialogo se redibuja entero en cada
+// cambio, podando lo que haya quedado fuera de alcance.
+let articuloEnOpciones = null;
+let marcadas = new Set();
+
+function pedirOpciones(a) {
+  articuloEnOpciones = a;
+  marcadas = new Set();
+  $("opc-titulo").textContent = a.nombre;
+  pintarSelector();
+  $("capa-opciones").classList.add("ver");
+}
+
+function reglaDe(g) {
+  if (!g.multiple) return g.minimo > 0 ? "elige uno" : "uno, opcional";
+  let t = g.minimo > 0 ? `elige ${g.minimo} o mas` : "los que quieras";
+  if (g.maximo) t += `, hasta ${g.maximo}`;
+  return t;
+}
+
+function pintarGrupos(grupos, nivel) {
+  return grupos.map(g => {
+    const tipo = g.multiple ? "checkbox" : "radio";
+    return `<div class="grupo-opc nivel-${Math.min(nivel, 3)}">
+      <div class="grupo-cab">${escapar(g.nombre)}<span>${reglaDe(g)}</span></div>
+      ${g.opciones.map(o => {
+        const on = marcadas.has(o.id);
+        const agotada = o.controla_stock && o.stock <= 0;
+        return `<label class="opc ${on ? "on" : ""} ${agotada ? "agotada" : ""}">
+          <input type="${tipo}" name="g${g.id}" value="${o.id}" ${on ? "checked" : ""}
+                 onchange="alternar(${o.id}, ${g.id}, ${g.multiple ? 1 : 0})">
+          <span class="n">${escapar(o.nombre)}
+            ${agotada ? '<span class="etq sin">sin stock</span>' : ""}</span>
+          ${o.controla_stock && !agotada ? `<span class="stk">${o.stock} u.</span>` : ""}
+          <span class="e">${o.precio_extra ? "+" + plata(o.precio_extra) : ""}</span>
+        </label>
+        ${on && o.subgrupos.length ? pintarGrupos(o.subgrupos, nivel + 1) : ""}`;
+      }).join("")}
+    </div>`;
+  }).join("");
+}
+
+function pintarSelector() {
+  $("opc-grupos").innerHTML = pintarGrupos(articuloEnOpciones.grupos, 0);
+  recalcularOpciones();
+}
+
+function alternar(opcionId, grupoId, multiple) {
+  if (marcadas.has(opcionId)) {
+    marcadas.delete(opcionId);
+  } else {
+    if (!multiple) {
+      // En un grupo de "uno solo", marcar una desmarca las demas del grupo
+      const g = buscarGrupo(articuloEnOpciones.grupos, grupoId);
+      if (g) for (const o of g.opciones) marcadas.delete(o.id);
+    }
+    marcadas.add(opcionId);
+  }
+  podar();
+  pintarSelector();
+}
+
+function buscarGrupo(grupos, id) {
+  for (const g of grupos) {
+    if (g.id === id) return g;
+    for (const o of g.opciones) {
+      const h = buscarGrupo(o.subgrupos, id);
+      if (h) return h;
+    }
+  }
+  return null;
+}
+
+// Quita del Set lo que ya no se puede alcanzar: si se desmarca Manjar,
+// la frutilla que colgaba de el se va tambien.
+function podar() {
+  const alcanzables = new Set();
+  const recorrer = grupos => {
+    for (const g of grupos)
+      for (const o of g.opciones)
+        if (marcadas.has(o.id)) { alcanzables.add(o.id); recorrer(o.subgrupos); }
+  };
+  recorrer(articuloEnOpciones.grupos);
+  marcadas = new Set([...marcadas].filter(id => alcanzables.has(id)));
+}
+
+// Lo elegido en orden de arbol, con su padre. Es el mismo orden que usa
+// el servidor, para que el carrito y el ticket digan lo mismo.
+function elegidasEnOrden() {
+  const salida = [];
+  const recorrer = (grupos, padre) => {
+    for (const g of grupos)
+      for (const o of g.opciones)
+        if (marcadas.has(o.id)) {
+          salida.push({ id: o.id, nombre: o.nombre, padre, precio_extra: o.precio_extra });
+          recorrer(o.subgrupos, o.nombre);
+        }
+  };
+  recorrer(articuloEnOpciones.grupos, null);
+  return salida;
+}
+
+function recalcularOpciones() {
+  const extra = elegidasEnOrden().reduce((s, o) => s + o.precio_extra, 0);
+  $("opc-precio").textContent = plata(articuloEnOpciones.precio + extra);
+}
+
+// Las reglas se revisan aqui para avisar bien, pero el servidor las vuelve
+// a comprobar: esta validacion es comodidad, no seguridad.
+function validarGrupos(grupos) {
+  for (const g of grupos) {
+    const del = g.opciones.filter(o => marcadas.has(o.id));
+    if (del.length < g.minimo) return `Falta elegir en "${g.nombre}"`;
+    if (g.maximo && del.length > g.maximo) return `En "${g.nombre}" como maximo ${g.maximo}`;
+    for (const o of del) {
+      const e = validarGrupos(o.subgrupos);
+      if (e) return e;
+    }
+  }
+  return null;
+}
+
+function confirmarOpciones() {
+  const a = articuloEnOpciones;
+  const error = validarGrupos(a.grupos);
+  if (error) { alert(error); return; }
+  const elegidas = elegidasEnOrden();
+  cerrarCapa();
+  meterAlCarro(a, elegidas);
+}
+
+// "Manjar › Frutilla, Platano · Nutella › Helado"
+function textoOpciones(ops) {
+  const partes = [];
+  let actual = null;
+  for (const o of ops) {
+    if (o.padre && actual) actual.hijos.push(o.nombre);
+    else { actual = { nombre: o.nombre, hijos: [] }; partes.push(actual); }
+  }
+  return partes.map(p =>
+    p.hijos.length ? `${escapar(p.nombre)} › ${p.hijos.map(escapar).join(", ")}`
+                   : escapar(p.nombre)).join(" · ");
+}
+
+function pintarCarro() {
+  const c = $("carro");
+  if (!carro.length) {
+    c.innerHTML = '<div class="vacio">Sin articulos todavia</div>';
+  } else {
+    c.innerHTML = carro.map(l => `<div class="fila">
+      <span class="nom">${escapar(l.nombre)}
+        ${l.prep ? '<span class="etq prep">se prepara</span>' : ""}
+        ${l.opciones && l.opciones.length
+          ? `<span class="opc-elegidas">${textoOpciones(l.opciones)}</span>`
+          : ""}
+        <span class="uni">${plata(l.precio)} c/u</span></span>
+      <span class="cant">
+        <button onclick="cambiar('${l.clave}',-1)">-</button>
+        <span>${l.cantidad}</span>
+        <button onclick="cambiar('${l.clave}',1)">+</button>
+      </span>
+      <span class="sub">${plata(l.precio * l.cantidad)}</span>
+      <button class="quitar" onclick="quitar('${l.clave}')" title="Quitar">&times;</button>
+    </div>`).join("");
+  }
+
+  const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
+  const neto = Math.round(total / 1.19);
+  $("total").textContent = plata(total);
+  $("neto").textContent = plata(neto);
+  $("iva").textContent = plata(total - neto);
+  for (const b of ["b1", "b2", "b3"]) $(b).disabled = !carro.length;
+}
+
+function cobrar(medio) {
+  if (!carro.length) return;
+  medioPendiente = medio;
+  if (medio === "efectivo") {
+    const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
+    $("ef-total").textContent = plata(total);
+    $("ef-recibido").value = "";
+    // Un billete que no alcanza no sirve para pagar: se apaga
+    for (const b of $("ef-billetes").querySelectorAll("button")) {
+      const m = b.dataset.monto;
+      b.disabled = m !== "justo" && parseInt(m, 10) < total;
+    }
+    pintarVuelto();
+    $("capa-efectivo").classList.add("ver");
+    setTimeout(() => $("ef-recibido").focus(), 50);
+  } else {
+    enviar(medio, null);
+  }
+}
+
+// Un clic en un billete deja escrito con cuanto paga y muestra el vuelto.
+// "Justo" es el total exacto (sin vuelto).
+function billete(monto) {
+  const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
+  $("ef-recibido").value = monto === "justo" ? total : monto;
+  pintarVuelto();
+  $("ef-recibido").focus();
+}
+
+// Vuelto en vivo mientras se escribe o se elige billete. Si falta plata,
+// lo dice en rojo en vez de dejar que el cobro falle despues.
+function pintarVuelto() {
+  const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
+  const v = $("ef-recibido").value.trim();
+  const recibido = v === "" ? null : parseInt(v, 10);
+  for (const b of $("ef-billetes").querySelectorAll("button")) {
+    const m = b.dataset.monto;
+    b.classList.toggle("on", recibido !== null &&
+      (m === "justo" ? recibido === total : parseInt(m, 10) === recibido));
+  }
+  const c = $("ef-vuelto");
+  if (recibido === null || isNaN(recibido)) { c.className = "ef-vuelto"; c.innerHTML = ""; return; }
+  if (recibido < total) {
+    c.className = "ef-vuelto falta";
+    c.innerHTML = `Faltan<b>${plata(total - recibido)}</b>`;
+  } else {
+    c.className = "ef-vuelto";
+    c.innerHTML = `Vuelto<b>${plata(recibido - total)}</b>`;
+  }
+}
+
+function confirmarEfectivo() {
+  const v = $("ef-recibido").value.trim();
+  const recibido = v === "" ? null : parseInt(v, 10);
+  const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
+  if (recibido !== null && recibido < total) {
+    alert("El efectivo recibido es menor que el total");
+    return;
+  }
+  $("capa-efectivo").classList.remove("ver");
+  enviar("efectivo", recibido);
+}
+
+async function enviar(medio, recibido) {
+  const cuerpo = {
+    items: carro.map(l => ({
+      articulo_id: l.articulo_id,
+      cantidad: l.cantidad,
+      opciones: (l.opciones || []).map(o => o.id)
+    })),
+    medio_pago: medio,
+    efectivo_recibido: recibido
+  };
+  const r = await fetch("/api/ventas", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cuerpo)
+  });
+  const d = await r.json();
+  if (!r.ok) { alert("No se pudo cobrar: " + (d.error || "error")); return; }
+
+  carro = [];
+  pintarCarro();
+
+  // Si la venta genero pedido, la pantalla tiene que estar abierta.
+  if (d.numero_pedido) abrirPedidos(false);
+
+  mostrarListo(d);
+  cargarArticulos();
+  cargarResumen();
+}
+
+// Si WhatsApp esta vinculado, tras cobrar un pedido se ofrece anotar el celular.
+// Se puede saltar con Enter sin escribir nada; el cliente tambien puede
+// escanear el QR del mostrador y escribir el mismo. Nunca es obligatorio.
+let wspConectado = false;
+let ventaListo = null;
+
+function mostrarListo(d) {
+  ventaListo = d;
+  $("listo-pedido").innerHTML = d.numero_pedido
+    ? `<div class="aviso">Numero de pedido</div><div class="pedido">${d.numero_pedido}</div>`
+    : `<h3 style="color:var(--ok)">Venta registrada</h3>`;
+  $("listo-vuelto").innerHTML = (d.vuelto !== null && d.vuelto !== undefined)
+    ? `<div class="aviso" style="margin-top:14px">Vuelto</div><div class="vuelto">${plata(d.vuelto)}</div>`
+    : "";
+  const conWsp = !!(d.numero_pedido && wspConectado);
+  $("listo-wsp").style.display = conWsp ? "block" : "none";
+  $("listo-telefono").value = "";
+  $("listo-wsp-msg").textContent = "";
+  $("capa-listo").classList.add("ver");
+  if (conWsp) setTimeout(() => $("listo-telefono").focus(), 30);
+}
+
+async function siguienteVenta() {
+  const tel = $("listo-telefono").value.trim();
+  if (!ventaListo || !tel || $("listo-wsp").style.display === "none") { cerrarCapa(); return; }
+  const r = await fetch(`/api/ventas/${ventaListo.id}/aviso`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ telefono: tel })
+  });
+  const d = await r.json();
+  if (!r.ok) {
+    $("listo-wsp-msg").textContent = d.error || "No se pudo anotar";
+    $("listo-wsp-msg").style.color = "var(--peligro, #c0392b)";
+    $("listo-telefono").select();
+    return;
+  }
+  cerrarCapa();
+}
+
+async function cargarWsp() {
+  try {
+    const d = await (await fetch("/api/wsp/estado")).json();
+    wspConectado = !!d.conectado;
+  } catch (err) {
+    wspConectado = false;
+  }
+}
+
+function cerrarCapa() {
+  document.querySelectorAll(".capa").forEach(c => c.classList.remove("ver"));
+  medioPendiente = null;
+  $("buscar").focus();
+}
+
+// El panel muestra el turno en curso. Si no hay ninguno abierto, lo dice en
+// ambar: la primera venta lo abrira sola con fondo cero, y eso conviene
+// saberlo antes de que pase.
+async function cargarResumen() {
+  const d = await (await fetch("/api/turnos/actual")).json();
+  if (!d.abierto) {
+    $("t-titulo").textContent = "Sin turno abierto";
+    $("t-titulo").style.color = "var(--prep)";
+    $("t-enlace").textContent = "Abrir turno";
+    for (const id of ["t-efectivo", "t-debito", "t-credito"]) $(id).textContent = "$0";
+    $("t-cant").textContent = "0";
+    return;
+  }
+  const desde = new Date(d.turno.abierto_en)
+    .toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+  $("t-titulo").textContent = `Turno desde ${desde}`;
+  $("t-titulo").style.color = d.turno.abierto_auto ? "var(--prep)" : "";
+  $("t-enlace").textContent = d.turno.abierto_auto ? "Sin fondo declarado" : "Cerrar turno";
+  $("t-efectivo").textContent = plata(d.ventas.por_medio.efectivo);
+  $("t-debito").textContent = plata(d.ventas.por_medio.debito);
+  $("t-credito").textContent = plata(d.ventas.por_medio.credito);
+  $("t-cant").textContent = d.ventas.cantidad;
+}
+
+// La pantalla de pedidos se abre en una ventana aparte, para arrastrarla al
+// segundo monitor. Se guarda la referencia y se reutiliza: sin esto, cada
+// venta abriria una ventana nueva y en un rato tendrias veinte.
+let ventanaPedidos = null;
+
+function abrirPedidos(forzar) {
+  if (ventanaPedidos && !ventanaPedidos.closed) {
+    if (forzar) ventanaPedidos.focus();
+    return;
+  }
+  // Debe nacer de un clic o una tecla del usuario, o el navegador la bloquea.
+  ventanaPedidos = window.open("/pedidos", "pedidos",
+    "width=1100,height=700,menubar=no,toolbar=no,location=no");
+  if (!ventanaPedidos && forzar) {
+    alert("El navegador bloqueo la ventana.\n\n" +
+          "Permite las ventanas emergentes para localhost y vuelve a intentarlo.");
+  }
+}
+
+function haceCuanto(iso) {
+  const min = Math.floor((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return "recien";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  return `hace ${Math.floor(h / 24)} dias`;
+}
+
+async function cargarRespaldo() {
+  try {
+    const d = await (await fetch("/api/respaldo/estado")).json();
+    const e = $("r-estado");
+    if (!d.ultimo) {
+      e.textContent = "Respaldo: ninguno todavia";
+      e.className = "viejo";
+      return;
+    }
+    const min = Math.floor((Date.now() - new Date(d.ultimo.cuando)) / 60000);
+    e.textContent = `Respaldo ${haceCuanto(d.ultimo.cuando)} (${d.ultimo.destino})`;
+    // Si paso mas del doble del intervalo, algo no esta funcionando
+    e.className = min > d.cada_minutos * 2 ? "viejo" : "";
+  } catch (err) {
+    $("r-estado").textContent = "Respaldo: sin respuesta";
+    $("r-estado").className = "viejo";
+  }
+}
+
+async function respaldarAhora() {
+  const b = $("r-boton");
+  b.disabled = true;
+  b.textContent = "Respaldando...";
+  try {
+    const r = await fetch("/api/respaldo", { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) alert("No se pudo respaldar: " + (d.error || "error"));
+  } catch (err) {
+    alert("No se pudo respaldar: " + err.message);
+  }
+  b.disabled = false;
+  b.textContent = "Respaldar ahora";
+  cargarRespaldo();
+}
+
+$("buscar").addEventListener("input", filtrar);
+
+document.addEventListener("keydown", e => {
+  const capaListo = $("capa-listo").classList.contains("ver");
+  const capaEfvo = $("capa-efectivo").classList.contains("ver");
+  const capaOpc = $("capa-opciones").classList.contains("ver");
+
+  if (capaOpc) {
+    if (e.key === "Enter") { e.preventDefault(); confirmarOpciones(); }
+    if (e.key === "Escape") { e.preventDefault(); cerrarCapa(); }
+    return;
+  }
+  if (capaListo) {
+    if (e.key === "Enter") { e.preventDefault(); siguienteVenta(); }
+    if (e.key === "Escape") { e.preventDefault(); cerrarCapa(); }
+    return;
+  }
+  if (capaEfvo) {
+    if (e.key === "Enter") { e.preventDefault(); confirmarEfectivo(); }
+    if (e.key === "Escape") { e.preventDefault(); cerrarCapa(); }
+    return;
+  }
+
+  if (e.key === "F1") { e.preventDefault(); cobrar("efectivo"); }
+  if (e.key === "F2") { e.preventDefault(); cobrar("debito"); }
+  if (e.key === "F3") { e.preventDefault(); cobrar("credito"); }
+
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    seleccion = Math.min(seleccion + 1, filtrados.length - 1); pintarLista();
+  }
+  if (e.key === "ArrowUp") {
+    e.preventDefault();
+    seleccion = Math.max(seleccion - 1, 0); pintarLista();
+  }
+  if (e.key === "Enter" && filtrados[seleccion]) {
+    e.preventDefault(); agregar(filtrados[seleccion].id);
+  }
+  if (e.key === "Escape") { $("buscar").value = ""; filtrar(); }
+});
+
+cargarArticulos();
+cargarResumen();
+cargarRespaldo();
+cargarWsp();
+setInterval(cargarResumen, 30000);
+setInterval(cargarRespaldo, 60000);
+setInterval(cargarWsp, 60000);
+$("buscar").focus();
+</script>
+</body>
+</html>

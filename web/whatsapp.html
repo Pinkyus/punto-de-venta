@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp</title>
+<style>
+  :root {
+    --fondo:#f4f5f7; --panel:#fff; --borde:#dcdfe4; --texto:#1a1d21;
+    --suave:#6b7280; --acento:#1668dc; --ok:#15803d; --alerta:#b91c1c; --ambar:#b45309;
+    --wsp:#128c7e;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:18px; background:var(--fondo); color:var(--texto);
+         font:15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  .marco { max-width:760px; margin:0 auto; }
+  .cabecera { display:flex; align-items:baseline; gap:14px; margin-bottom:16px; }
+  h1 { font-size:21px; margin:0; flex:1; }
+  a { color:var(--acento); text-decoration:none; font-size:14px; }
+
+  .panel { background:var(--panel); border:1px solid var(--borde);
+           border-radius:10px; padding:18px; margin-bottom:14px; }
+  h2 { margin:0 0 14px; font-size:13px; text-transform:uppercase;
+       letter-spacing:.06em; color:var(--suave); }
+  p { margin:0 0 10px; }
+  .tenue { color:var(--suave); font-size:13px; }
+
+  .estado { display:flex; align-items:center; gap:12px; }
+  .punto { width:14px; height:14px; border-radius:50%; background:#9ca3af; flex:none; }
+  .punto.si { background:var(--ok); }
+  .punto.no { background:var(--alerta); }
+  .punto.espera { background:var(--ambar); }
+  .estado .t { font-size:17px; font-weight:600; }
+
+  .vincular { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; }
+  .vincular img { width:260px; height:260px; border:1px solid var(--borde);
+                  border-radius:8px; image-rendering:pixelated; background:#fff; }
+  .vincular ol { margin:0; padding-left:20px; }
+  .vincular li { margin-bottom:6px; }
+
+  .mostrador { display:flex; gap:22px; align-items:center; flex-wrap:wrap; }
+  .mostrador img { width:200px; height:200px; image-rendering:pixelated; }
+
+  input[type=text], input[type=tel], textarea {
+    padding:11px 13px; border:2px solid var(--borde); border-radius:8px;
+    font:inherit; outline:none; width:100%; background:#fff;
+  }
+  textarea { resize:vertical; min-height:56px; }
+  input:focus, textarea:focus { border-color:var(--acento); }
+  button { padding:11px 20px; border-radius:8px; border:1px solid var(--borde);
+           background:#fff; cursor:pointer; font:inherit; color:inherit; }
+  button:hover:not(:disabled) { border-color:var(--acento); color:var(--acento); }
+  button.primario { background:var(--acento); color:#fff; border-color:var(--acento); }
+  button.primario:hover { opacity:.9; color:#fff; }
+  button.chico { padding:5px 10px; font-size:13px; }
+  .fila { display:flex; gap:10px; align-items:flex-end; margin-bottom:12px; }
+  .fila > div { flex:1; }
+  label { display:block; font-size:12px; color:var(--suave); margin-bottom:5px; }
+  label.check { display:flex; align-items:center; gap:8px; font-size:14px;
+                color:var(--texto); cursor:pointer; }
+
+  .aviso { background:#eef4fe; border:1px solid #c7dbfb; color:#1e3a5f;
+           padding:12px 14px; border-radius:8px; font-size:14px; margin-bottom:14px; }
+  .aviso.ambar { background:#fef3c7; border-color:#fde68a; color:#78350f; }
+  .aviso.rojo { background:#fee2e2; border-color:#fecaca; color:#7f1d1d; }
+  .msg { padding:10px 14px; border-radius:8px; margin-top:10px; display:none; font-size:14px; }
+  .msg.mal { background:#fee2e2; color:#7f1d1d; display:block; }
+  .msg.bien { background:#dcfce7; color:#14532d; display:block; }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:12px; color:var(--suave); font-weight:600;
+       padding:6px 8px; border-bottom:1px solid var(--borde); }
+  td { padding:7px 8px; border-bottom:1px solid #f0f2f4; vertical-align:top; }
+  td.n { font-variant-numeric:tabular-nums; font-weight:600; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px;
+          background:#f3f4f6; color:var(--suave); }
+  .pill.enviado, .pill.respondido { background:#dcfce7; color:#14532d; }
+  .pill.pendiente { background:#fef3c7; color:#78350f; }
+  .pill.fallo { background:#fee2e2; color:#7f1d1d; }
+  .err { color:var(--alerta); font-size:12px; display:block; }
+  .vacio { color:var(--suave); padding:14px 0; text-align:center; }
+
+  @media print {
+    body { background:#fff; padding:0; }
+    .no-imprimir { display:none !important; }
+    .panel { border:none; padding:0; }
+    .mostrador { flex-direction:column; text-align:center; }
+    .mostrador img { width:420px; height:420px; }
+    .mostrador .t1 { font-size:26px; font-weight:700; }
+    .mostrador .t2 { font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<div class="marco">
+
+  <div class="cabecera no-imprimir">
+    <h1>WhatsApp</h1>
+    <a href="/">Caja</a> &nbsp;·&nbsp; <a href="/turno">Turno</a> &nbsp;·&nbsp; <a href="/pedidos" target="_blank">Pantalla de pedidos</a>
+  </div>
+
+  <div class="panel no-imprimir">
+    <h2>Estado</h2>
+    <div class="estado">
+      <div class="punto" id="punto"></div>
+      <div>
+        <div class="t" id="estado-t">Consultando…</div>
+        <div class="tenue" id="estado-d"></div>
+      </div>
+    </div>
+    <div id="estado-error" class="aviso rojo" style="margin:14px 0 0; display:none"></div>
+  </div>
+
+  <div class="panel no-imprimir" id="p-vincular" style="display:none">
+    <h2>Vincular la cuenta</h2>
+    <div class="aviso ambar">
+      Usa el chip aparte, nunca el número principal del negocio: esta forma de
+      conectar va contra las condiciones de WhatsApp y el número puede quedar
+      bloqueado. Si pasa, se pone otro chip y se vuelve a vincular.
+    </div>
+    <div class="vincular">
+      <img id="qr-vincular" alt="Código QR para vincular" src="">
+      <ol>
+        <li>En el celular con el chip aparte, abre <b>WhatsApp</b> (o WhatsApp Business).</li>
+        <li>Menú <b>⋮</b> (o Ajustes) → <b>Dispositivos vinculados</b>.</li>
+        <li><b>Vincular un dispositivo</b> y apunta la cámara a este código.</li>
+        <li>Espera unos segundos: esta pantalla cambia sola a “Conectado”.</li>
+      </ol>
+    </div>
+    <p class="tenue" style="margin-top:12px">El código se renueva solo cada un rato. Si se puso viejo, se vuelve a pedir.</p>
+  </div>
+
+  <div class="panel" id="p-mostrador" style="display:none">
+    <h2 class="no-imprimir">Código para el mostrador</h2>
+    <div class="mostrador">
+      <img id="qr-mostrador" alt="Código QR del mostrador" src="">
+      <div>
+        <div class="t1" style="font-size:18px; font-weight:600">¿Te avisamos por WhatsApp cuando esté listo?</div>
+        <div class="t2 tenue" style="font-size:15px">Escanea el código y envía tu número de pedido</div>
+        <div class="no-imprimir" style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap">
+          <button onclick="window.print()">Imprimir para el mostrador</button>
+        </div>
+        <p class="tenue no-imprimir" style="margin-top:10px">
+          Abre WhatsApp con “Pedido ” ya escrito: el cliente agrega el número del
+          papelito y manda. Con eso queda anotado y se le avisa solo.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel no-imprimir" id="p-prueba" style="display:none">
+    <h2>Probar</h2>
+    <div class="fila">
+      <div>
+        <label>Mandar un mensaje de prueba a este celular</label>
+        <input type="tel" id="prueba-tel" placeholder="9 1234 5678" inputmode="numeric">
+      </div>
+      <button class="primario" onclick="probar()">Enviar prueba</button>
+    </div>
+    <div class="msg" id="prueba-msg"></div>
+  </div>
+
+  <div class="panel no-imprimir">
+    <h2>Avisos de hoy</h2>
+    <div id="avisos"></div>
+  </div>
+
+  <div class="panel no-imprimir">
+    <h2>Textos</h2>
+    <p class="tenue">Donde diga <b>{numero}</b> se pone el número de pedido.</p>
+    <div class="fila"><div>
+      <label>Cuando el pedido está listo</label>
+      <textarea id="aj-texto_listo"></textarea>
+    </div></div>
+    <div class="fila"><div>
+      <label>Si el cliente escribe sin número de pedido</label>
+      <textarea id="aj-texto_bienvenida"></textarea>
+    </div></div>
+    <div class="fila"><div>
+      <label>Cuando el cliente manda su número y el pedido aún se prepara</label>
+      <textarea id="aj-texto_registrado"></textarea>
+    </div></div>
+    <div class="fila"><div>
+      <label>Cuando el cliente manda su número y el pedido ya está listo</label>
+      <textarea id="aj-texto_ya_listo"></textarea>
+    </div></div>
+    <label class="check" style="margin-bottom:14px">
+      <input type="checkbox" id="aj-qr_en_pantalla"> Mostrar el código en la pantalla de pedidos
+    </label>
+    <button class="primario" onclick="guardarAjustes()">Guardar textos</button>
+    <div class="msg" id="aj-msg"></div>
+  </div>
+
+  <div class="panel no-imprimir" id="p-sesion" style="display:none">
+    <h2>Desvincular</h2>
+    <p class="tenue">Cierra la sesión de este equipo en WhatsApp. Sirve para cambiar de chip. Después hay que vincular de nuevo.</p>
+    <button onclick="cerrarSesion()">Cerrar sesión de WhatsApp</button>
+  </div>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ultimoNumero = null;
+let ajustesCargados = false;
+
+function hora(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+}
+
+async function cargar() {
+  let d;
+  try {
+    d = await (await fetch("/api/wsp/estado")).json();
+  } catch (e) {
+    pintarEstado("no", "Sin respuesta del punto de venta", "");
+    return;
+  }
+
+  $("estado-error").style.display = "none";
+  if (!d.activo) {
+    pintarEstado("", "WhatsApp desactivado", d.ultimo_error || "");
+  } else if (!d.servicio) {
+    pintarEstado("no", "El servicio de WhatsApp no está corriendo",
+                 "Se levanta solo con el punto de venta; si esto sigue así, revisa whatsapp.log en la carpeta de datos.");
+    if (d.ultimo_error) { $("estado-error").textContent = d.ultimo_error; $("estado-error").style.display = "block"; }
+  } else if (d.conectado) {
+    pintarEstado("si", `Conectado como +${d.numero}` + (d.nombre ? ` (${d.nombre})` : ""),
+                 `Desde ${hora(d.conectado_desde)} · ${d.enviados} enviados, ${d.recibidos} recibidos en esta sesión`);
+  } else if (d.qr_pendiente) {
+    pintarEstado("espera", "Esperando que escanees el código", d.ultimo_error || "");
+  } else {
+    pintarEstado("no", "Desconectado", d.ultimo_error || "Reintentando…");
+  }
+
+  const vincular = d.activo && d.servicio && !d.conectado && d.qr_pendiente;
+  $("p-vincular").style.display = vincular ? "block" : "none";
+  if (vincular) $("qr-vincular").src = "/api/wsp/qr.png?t=" + Date.now();
+
+  const conectado = !!(d.conectado && d.numero);
+  $("p-mostrador").style.display = conectado ? "block" : "none";
+  $("p-prueba").style.display = conectado ? "block" : "none";
+  $("p-sesion").style.display = (d.servicio && (conectado || !d.qr_pendiente)) ? "block" : "none";
+  if (conectado && ultimoNumero !== d.numero) {
+    $("qr-mostrador").src = "/api/wsp/mostrador.png?n=" + d.numero;
+    ultimoNumero = d.numero;
+  }
+
+  if (!ajustesCargados && d.ajustes) {
+    for (const k of ["texto_listo", "texto_bienvenida", "texto_registrado", "texto_ya_listo"])
+      $("aj-" + k).value = d.ajustes[k] || "";
+    $("aj-qr_en_pantalla").checked = !!d.ajustes.qr_en_pantalla;
+    ajustesCargados = true;
+  }
+}
+
+function pintarEstado(clase, titulo, detalle) {
+  $("punto").className = "punto " + clase;
+  $("estado-t").textContent = titulo;
+  $("estado-d").textContent = detalle;
+}
+
+async function cargarAvisos() {
+  let d;
+  try { d = await (await fetch("/api/wsp/avisos")).json(); } catch (e) { return; }
+  if (!d.avisos.length) {
+    $("avisos").innerHTML = `<div class="vacio">Todavía nadie dejó su número hoy.</div>`;
+    return;
+  }
+  const nombre = {
+    esperando: "esperando el pedido", pendiente: "por enviar", enviado: "enviado",
+    fallo: "no se pudo", respondido: "respondido", cancelado: "sin avisar",
+  };
+  $("avisos").innerHTML = `<table>
+    <tr><th>Pedido</th><th>Celular</th><th>Cómo llegó</th><th>Estado</th><th>Hora</th></tr>
+    ${d.avisos.map(a => `<tr>
+      <td class="n">${a.numero}</td>
+      <td>${a.telefono}</td>
+      <td class="tenue">${a.origen === "caja" ? "lo anotó la caja" : "escribió el cliente"}</td>
+      <td><span class="pill ${a.estado}">${nombre[a.estado] || a.estado}</span>
+          ${a.error ? `<span class="err">${a.error}${a.intentos > 1 ? ` (${a.intentos} intentos)` : ""}</span>` : ""}</td>
+      <td class="tenue">${hora(a.enviado_en || a.creado_en)}</td>
+    </tr>`).join("")}
+  </table>`;
+}
+
+async function probar() {
+  const m = $("prueba-msg");
+  m.className = "msg";
+  const r = await fetch("/api/wsp/prueba", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ telefono: $("prueba-tel").value })
+  });
+  const d = await r.json();
+  m.textContent = r.ok ? `Enviado a ${d.telefono}. Revisa ese celular.` : (d.error || "No se pudo");
+  m.className = "msg " + (r.ok ? "bien" : "mal");
+  cargar();
+}
+
+async function guardarAjustes() {
+  const cuerpo = {};
+  for (const k of ["texto_listo", "texto_bienvenida", "texto_registrado", "texto_ya_listo"])
+    cuerpo[k] = $("aj-" + k).value;
+  cuerpo.qr_en_pantalla = $("aj-qr_en_pantalla").checked;
+  const r = await fetch("/api/wsp/ajustes", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo)
+  });
+  const d = await r.json();
+  const m = $("aj-msg");
+  if (r.ok) {
+    for (const k of ["texto_listo", "texto_bienvenida", "texto_registrado", "texto_ya_listo"])
+      $("aj-" + k).value = d[k] || "";
+    m.textContent = "Guardado."; m.className = "msg bien";
+  } else {
+    m.textContent = d.error || "No se pudo guardar"; m.className = "msg mal";
+  }
+}
+
+async function cerrarSesion() {
+  if (!confirm("¿Cerrar la sesión de WhatsApp? Habrá que vincular de nuevo escaneando el código.")) return;
+  const r = await fetch("/api/wsp/cerrar-sesion", { method: "POST" });
+  const d = await r.json();
+  if (!r.ok) alert(d.error || "No se pudo cerrar la sesión");
+  setTimeout(cargar, 1500);
+}
+
+cargar();
+cargarAvisos();
+setInterval(cargar, 5000);
+setInterval(cargarAvisos, 10000);
+</script>
+</body>
+</html>

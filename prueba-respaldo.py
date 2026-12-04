@@ -1,0 +1,158 @@
+"""Prueba del respaldo: copia consistente, verificacion, rotacion y restauracion.
+
+No necesita el servidor corriendo. Trabaja sobre la base real, asi que
+conviene correrlo con la base vacia o en una copia.
+"""
+
+import os
+import shutil
+import sqlite3
+import tempfile
+import time
+from datetime import datetime
+
+# Base temporal ANTES de importar db, para no tocar nunca la real ni los
+# respaldos de verdad. respaldo.destinos() tambien se limita a lo temporal.
+_TMP = tempfile.mkdtemp(prefix="pos-prueba-respaldo-")
+os.environ["POS_DB"] = os.path.join(_TMP, "pos.db")
+
+import db
+import respaldo
+
+fallos = []
+
+
+def check(etiqueta, obtenido, esperado):
+    ok = obtenido == esperado
+    print(f"  [{'OK ' if ok else 'MAL'}] {etiqueta}: {obtenido}"
+          + ("" if ok else f"  (esperaba {esperado})"))
+    if not ok:
+        fallos.append(etiqueta)
+
+
+def afirmar(etiqueta, condicion, detalle=""):
+    print(f"  [{'OK ' if condicion else 'MAL'}] {etiqueta}{' ' + detalle if detalle else ''}")
+    if not condicion:
+        fallos.append(etiqueta)
+
+
+print("=== preparacion: base con datos ===")
+db.iniciar()
+
+# Que respaldos habia ANTES de la prueba. Al final solo se borra lo que
+# esta prueba haya creado: si alguien corre esto con respaldos de verdad
+# guardados, no se le puede tocar ni uno.
+_previos = {}
+for _e, _c in respaldo.destinos():
+    _previos[_c] = set(os.listdir(_c)) if os.path.isdir(_c) else set()
+con = db.conectar()
+con.execute("DELETE FROM venta_items")
+con.execute("DELETE FROM ventas")
+con.execute("DELETE FROM movimientos_stock")
+con.execute("DELETE FROM articulos")
+con.execute("INSERT INTO articulos (nombre, precio, stock, controla_stock, "
+            "requiere_preparacion, activo, creado_en) VALUES "
+            "('Prueba respaldo', 1000, 5, 1, 0, 1, ?)", (db.ahora(),))
+art = con.execute("SELECT id FROM articulos").fetchone()["id"]
+for i in range(3):
+    cur = con.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, "
+                      "medio_pago, estado) VALUES (?,?,840,160,1000,'efectivo','completada')",
+                      (db.hoy(), db.ahora()))
+    con.execute("INSERT INTO venta_items (venta_id, articulo_id, nombre, precio_unitario, "
+                "cantidad, subtotal) VALUES (?,?,?,?,?,?)",
+                (cur.lastrowid, art, "Prueba respaldo", 1000, 1, 1000))
+con.commit()
+con.close()
+print(f"  base: {db.RUTA_DB}")
+
+print("\n=== 1. la base NO esta dentro de OneDrive ===")
+afirmar("ruta fuera de OneDrive", "OneDrive" not in db.RUTA_DB, f"-> {db.RUTA_DB}")
+
+print("\n=== 2. respaldo y verificacion ===")
+inf = respaldo.hacer_respaldo(verboso=False)
+check("ok", inf["ok"], True)
+check("integridad", inf["verificacion"]["integridad"], "ok")
+check("ventas copiadas", inf["verificacion"]["ventas"], 3)
+check("articulos copiados", inf["verificacion"]["articulos"], 1)
+afirmar("llego a algun destino", any(d["ok"] for d in inf["destinos"]))
+for d in inf["destinos"]:
+    print(f"       {d['destino']}: {'ok' if d['ok'] else d.get('error')}  {d['ruta']}")
+
+print("\n=== 3. copia consistente CON la base en uso ===")
+# Se deja una transaccion abierta escribiendo, como si hubiera una venta a medias
+otra = db.conectar()
+otra.execute("BEGIN IMMEDIATE")
+otra.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, medio_pago, estado) "
+             "VALUES (?,?,840,160,1000,'debito','completada')", (db.hoy(), db.ahora()))
+inf2 = respaldo.hacer_respaldo(verboso=False)
+otra.rollback()
+otra.close()
+check("respaldo con la base ocupada", inf2["ok"], True)
+check("integridad", inf2["verificacion"]["integridad"], "ok")
+check("no copio la venta sin confirmar", inf2["verificacion"]["ventas"], 3)
+
+print("\n=== 4. el archivo copiado se abre y tiene los datos ===")
+destino = next(d for d in inf["destinos"] if d["ok"])
+ruta = os.path.join(destino["ruta"], inf["archivo"])
+afirmar("el archivo existe", os.path.isfile(ruta))
+c = sqlite3.connect(ruta)
+check("ventas en el archivo", c.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 3)
+check("nombre del articulo", c.execute("SELECT nombre FROM articulos").fetchone()[0],
+      "Prueba respaldo")
+c.close()
+
+print("\n=== 5. rotacion: no se acumulan infinitas copias ===")
+carpeta = destino["ruta"]
+# Copias falsas viejas, todas del mismo dia para que solo sobrevivan las recientes
+base = datetime.now().strftime("%Y%m%d")
+for i in range(40):
+    open(os.path.join(carpeta, f"pos-{base}-0{i:05d}.db"), "w").close()
+antes = len([f for f in os.listdir(carpeta) if f.startswith("pos-")])
+respaldo.hacer_respaldo(verboso=False)
+despues = len([f for f in os.listdir(carpeta) if f.startswith("pos-")])
+afirmar("borro copias viejas", despues < antes, f"{antes} -> {despues}")
+afirmar("no borro de mas", despues >= respaldo.MANTENER_RECIENTES,
+        f"quedan {despues}, minimo {respaldo.MANTENER_RECIENTES}")
+
+print("\n=== 6. estado y ultimo ===")
+u = respaldo.ultimo()
+afirmar("hay un ultimo respaldo", u is not None)
+if u:
+    edad = (datetime.now() - datetime.fromisoformat(u["cuando"])).total_seconds()
+    afirmar("es reciente", edad < 120, f"{int(edad)} s")
+
+print("\n=== 7. restaurar ===")
+# Se agrega una venta mas, se restaura, y esa venta debe desaparecer
+con = db.conectar()
+con.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, medio_pago, estado) "
+            "VALUES (?,?,840,160,1000,'credito','completada')", (db.hoy(), db.ahora()))
+con.commit()
+antes_restaurar = con.execute("SELECT COUNT(*) FROM ventas").fetchone()[0]
+con.close()
+check("ventas antes de restaurar", antes_restaurar, 4)
+
+respaldo.restaurar(ruta)
+con = db.conectar()
+check("ventas tras restaurar", con.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 3)
+con.close()
+
+sobrantes = [f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f]
+afirmar("guardo la base anterior antes de pisarla", len(sobrantes) >= 1)
+
+print("\n=== 8. no restaura un archivo corrupto ===")
+malo = os.path.join(db.CARPETA_DATOS, "corrupto.db")
+with open(malo, "wb") as f:
+    f.write(b"esto no es una base de datos" * 50)
+try:
+    respaldo.restaurar(malo)
+    afirmar("rechaza el archivo corrupto", False)
+except Exception as e:
+    afirmar("rechaza el archivo corrupto", True, f"({type(e).__name__})")
+os.remove(malo)
+
+print("\n=== limpieza ===")
+shutil.rmtree(_TMP, ignore_errors=True)
+print(f"  carpeta temporal borrada entera: {_TMP}")
+
+print()
+print(f"FALLARON {len(fallos)}: " + ", ".join(fallos) if fallos else "Todo correcto.")

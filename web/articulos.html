@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Articulos</title>
+<style>
+  :root {
+    --fondo:#f4f5f7; --panel:#fff; --borde:#dcdfe4; --texto:#1a1d21;
+    --suave:#6b7280; --acento:#1668dc; --alerta:#b91c1c; --prep:#b45309;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--fondo); color:var(--texto);
+         font:15px/1.4 "Segoe UI", system-ui, sans-serif; }
+  .cabecera { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+  h1 { font-size:20px; margin:0; flex:1; }
+  a { color:var(--acento); text-decoration:none; font-size:14px; }
+  .panel { background:var(--panel); border:1px solid var(--borde);
+           border-radius:10px; padding:16px; margin-bottom:14px; }
+  h2 { margin:0 0 12px; font-size:13px; text-transform:uppercase;
+       letter-spacing:.06em; color:var(--suave); }
+
+  .campos { display:grid; grid-template-columns:1fr 2fr 1fr 1fr; gap:10px; align-items:end; }
+  label { display:block; font-size:12px; color:var(--suave); margin-bottom:4px; }
+  input[type=text], input[type=number] {
+    width:100%; padding:9px 11px; border:1px solid var(--borde);
+    border-radius:7px; font:inherit; outline:none;
+  }
+  input:focus { border-color:var(--acento); }
+  .checks { display:flex; gap:18px; margin:12px 0; font-size:14px; }
+  .checks label { display:flex; align-items:center; gap:6px; margin:0;
+                  font-size:14px; color:var(--texto); cursor:pointer; }
+  button { padding:10px 18px; border-radius:7px; border:1px solid var(--borde);
+           background:#fff; cursor:pointer; font:inherit; color:inherit; }
+  button:hover { border-color:var(--acento); color:var(--acento); }
+  button.primario { background:var(--acento); color:#fff; border-color:var(--acento); }
+  button.primario:hover { opacity:.9; color:#fff; }
+
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--suave); text-transform:uppercase;
+       letter-spacing:.04em; padding:8px; border-bottom:2px solid var(--borde); }
+  td { padding:9px 8px; border-bottom:1px solid #eef0f3; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .etq { font-size:11px; padding:2px 7px; border-radius:20px; font-weight:600; }
+  .etq.prep { background:#fef3c7; color:var(--prep); }
+  .etq.sin { background:#fee2e2; color:var(--alerta); }
+  .acc { display:flex; gap:6px; justify-content:flex-end; }
+  .acc button { padding:5px 10px; font-size:13px; }
+  .vacio { text-align:center; color:var(--suave); padding:28px; }
+  .msg { padding:10px 14px; border-radius:7px; margin-bottom:12px; display:none; }
+  .msg.ok { background:#dcfce7; color:#14532d; display:block; }
+  .msg.mal { background:#fee2e2; color:#7f1d1d; display:block; }
+
+  .capa { position:fixed; inset:0; background:rgba(15,18,22,.55); z-index:10;
+          display:none; align-items:flex-start; justify-content:center;
+          padding:30px 20px; overflow-y:auto; }
+  .capa.ver { display:flex; }
+  .dialogo { background:#fff; border-radius:12px; padding:22px;
+             width:100%; max-width:660px; }
+  .dlg-cab { display:flex; align-items:center; justify-content:space-between;
+             margin-bottom:12px; }
+
+  .grupo { border:1px solid var(--borde); border-radius:9px; padding:13px;
+           margin-bottom:12px; }
+  .grupo-cab { display:flex; align-items:center; gap:10px; margin-bottom:10px;
+               padding-bottom:8px; border-bottom:1px solid #f0f2f4; }
+  .grupo-cab b { font-size:16px; }
+  .grupo-cab .regla { flex:1; font-size:12px; color:var(--suave);
+                      text-transform:uppercase; letter-spacing:.04em; }
+
+  .opc-fila { display:flex; align-items:center; gap:10px; padding:6px 0;
+              border-bottom:1px solid #f6f7f9; font-size:14px; }
+  .opc-fila .n { flex:1; }
+  .opc-fila .e { color:var(--ok); font-weight:600;
+                 font-variant-numeric:tabular-nums; font-size:13px; }
+  .opc-fila .sub { padding:3px 9px; font-size:12px; color:var(--suave); }
+  .opc-fila .sub:hover { color:var(--acento); }
+  /* Stock de la opcion (solo si lo controla): cuantas quedan y un boton
+     para ingresar mas, igual que en el listado de articulos. */
+  .opc-fila .stk { font-size:12px; color:var(--suave); min-width:38px;
+                   text-align:right; font-variant-numeric:tabular-nums; }
+  .opc-fila .mas { padding:3px 9px; font-size:12px; }
+  .opc-nueva label { display:flex; align-items:center; gap:5px; font-size:12px;
+                     color:var(--suave); white-space:nowrap; }
+  .opc-nueva input.chico { width:70px; flex:none; }
+
+  /* Un grupo que cuelga de una opcion va sangrado bajo ella, con una
+     linea que muestra de que depende. */
+  .grupo.nivel-1, .grupo.nivel-2, .grupo.nivel-3 {
+    margin:6px 0 10px 24px; border-left:3px solid #cfe0fb;
+    border-top:none; border-right:none; border-bottom:none;
+    border-radius:0; padding:8px 0 4px 14px; background:#fafbfd;
+  }
+  .grupo.nivel-1 .grupo-cab b, .grupo.nivel-2 .grupo-cab b { font-size:14px; }
+  .x { border:none; background:none; color:var(--suave); cursor:pointer;
+       font-size:18px; padding:0 4px; line-height:1; }
+  .x:hover { color:var(--alerta); }
+
+  .opc-nueva { display:flex; gap:7px; margin-top:9px; }
+  .opc-nueva input { padding:7px 10px; border:1px solid var(--borde);
+                     border-radius:6px; font:inherit; font-size:14px; }
+  .opc-nueva input:first-child { flex:1; }
+  .opc-nueva input:nth-child(2) { width:100px; }
+  .opc-nueva button { padding:7px 14px; font-size:14px; }
+</style>
+</head>
+<body>
+
+<div class="cabecera">
+  <h1>Articulos</h1>
+  <a href="/">&larr; Volver a la caja</a>
+</div>
+
+<div id="msg" class="msg"></div>
+
+<div class="panel">
+  <h2 id="titulo-form">Nuevo articulo</h2>
+  <input type="hidden" id="id">
+  <div class="campos">
+    <div><label>Codigo (opcional)</label><input type="text" id="codigo" autocomplete="off"></div>
+    <div><label>Nombre</label><input type="text" id="nombre" autocomplete="off"></div>
+    <div><label>Precio (con IVA)</label><input type="number" id="precio" min="0"></div>
+    <div><label>Stock</label><input type="number" id="stock" value="0"></div>
+  </div>
+  <div class="checks">
+    <label><input type="checkbox" id="controla_stock" checked> Controlar stock</label>
+    <label><input type="checkbox" id="requiere_preparacion"> Se prepara (genera numero de pedido)</label>
+  </div>
+  <div style="display:flex; gap:8px">
+    <button class="primario" onclick="guardar()">Guardar</button>
+    <button onclick="limpiar()" id="btn-cancelar" style="display:none">Cancelar</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Listado</h2>
+  <div id="tabla"></div>
+</div>
+
+<div class="capa" id="capa-opciones">
+  <div class="dialogo">
+    <div class="dlg-cab">
+      <h2 style="margin:0" id="opc-titulo"></h2>
+      <button onclick="cerrarOpciones()">Cerrar</button>
+    </div>
+    <p style="margin:0 0 16px; color:var(--suave); font-size:14px">
+      Las opciones forman un árbol. Un waffle tiene un grupo <b>Base</b> con
+      Manjar y Nutella; y <b>dentro de Manjar</b> puede haber otro grupo con
+      las frutas que van con manjar. Por defecto todo se puede combinar y
+      nada es obligatorio. Cada opción puede sumar al precio o no.
+    </p>
+    <div id="opc-cuerpo"></div>
+    <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--borde)">
+      <div class="campos" style="grid-template-columns:2fr 1fr 1fr auto">
+        <div><label>Nuevo grupo (primer nivel)</label>
+          <input type="text" id="g-nombre" placeholder="Base, Topping, Tamaño..."></div>
+        <div><label>Se pueden</label>
+          <select id="g-multiple" style="width:100%; padding:9px; border:1px solid var(--borde); border-radius:7px; font:inherit">
+            <option value="1">Combinar varias</option>
+            <option value="0">Elegir solo una</option>
+          </select></div>
+        <div><label>¿Obligatorio?</label>
+          <select id="g-minimo" style="width:100%; padding:9px; border:1px solid var(--borde); border-radius:7px; font:inherit">
+            <option value="0">No, opcional</option>
+            <option value="1">Sí, al menos una</option>
+          </select></div>
+        <button class="primario" onclick="agregarGrupo(null)">Agregar grupo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const plata = n => "$" + (n || 0).toLocaleString("es-CL");
+const $ = id => document.getElementById(id);
+let articulos = [];
+
+function aviso(texto, ok = true) {
+  const m = $("msg");
+  m.textContent = texto;
+  m.className = "msg " + (ok ? "ok" : "mal");
+  setTimeout(() => { m.className = "msg"; }, 3500);
+}
+
+function escapar(s) {
+  return (s || "").replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+async function cargar() {
+  articulos = await (await fetch("/api/articulos")).json();
+  if (!articulos.length) {
+    $("tabla").innerHTML = '<div class="vacio">Todavia no hay articulos. Crea el primero arriba.</div>';
+    return;
+  }
+  $("tabla").innerHTML = `<table>
+    <thead><tr>
+      <th>Codigo</th><th>Nombre</th><th class="num">Precio</th>
+      <th class="num">Stock</th><th></th>
+    </tr></thead>
+    <tbody>${articulos.map(a => `<tr>
+      <td>${escapar(a.codigo) || "&mdash;"}</td>
+      <td>${escapar(a.nombre)}
+        ${a.requiere_preparacion ? '<span class="etq prep">se prepara</span>' : ""}
+        ${a.controla_stock && a.stock <= 0 ? '<span class="etq sin">sin stock</span>' : ""}</td>
+      <td class="num">${plata(a.precio)}</td>
+      <td class="num">${a.controla_stock ? a.stock : "&mdash;"}</td>
+      <td><div class="acc">
+        <button onclick="abrirOpciones(${a.id})">Opciones${
+          a.grupos && a.grupos.length ? ` (${a.grupos.length})` : ""}</button>
+        <button onclick="ingresar(${a.id})">+ Stock</button>
+        <button onclick="editar(${a.id})">Editar</button>
+        <button onclick="desactivar(${a.id})">Quitar</button>
+      </div></td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+function leerForm() {
+  const nombre = $("nombre").value.trim();
+  const precio = parseInt($("precio").value, 10);
+  if (!nombre) { aviso("Falta el nombre", false); return null; }
+  if (isNaN(precio) || precio < 0) { aviso("El precio no es valido", false); return null; }
+  return {
+    codigo: $("codigo").value.trim() || null,
+    nombre,
+    precio,
+    stock: parseInt($("stock").value, 10) || 0,
+    controla_stock: $("controla_stock").checked,
+    requiere_preparacion: $("requiere_preparacion").checked
+  };
+}
+
+async function guardar() {
+  const datos = leerForm();
+  if (!datos) return;
+  const id = $("id").value;
+  const r = await fetch(id ? `/api/articulos/${id}` : "/api/articulos", {
+    method: id ? "PUT" : "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(datos)
+  });
+  const d = await r.json();
+  if (!r.ok) { aviso(d.error || "No se pudo guardar", false); return; }
+  aviso(id ? "Articulo actualizado" : "Articulo creado");
+  limpiar();
+  cargar();
+}
+
+function editar(id) {
+  const a = articulos.find(x => x.id === id);
+  if (!a) return;
+  $("id").value = a.id;
+  $("codigo").value = a.codigo || "";
+  $("nombre").value = a.nombre;
+  $("precio").value = a.precio;
+  $("stock").value = a.stock;
+  $("controla_stock").checked = !!a.controla_stock;
+  $("requiere_preparacion").checked = !!a.requiere_preparacion;
+  $("titulo-form").textContent = "Editando: " + a.nombre;
+  $("btn-cancelar").style.display = "";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  $("nombre").focus();
+}
+
+function limpiar() {
+  $("id").value = "";
+  ["codigo", "nombre", "precio"].forEach(c => $(c).value = "");
+  $("stock").value = "0";
+  $("controla_stock").checked = true;
+  $("requiere_preparacion").checked = false;
+  $("titulo-form").textContent = "Nuevo articulo";
+  $("btn-cancelar").style.display = "none";
+}
+
+async function ingresar(id) {
+  const a = articulos.find(x => x.id === id);
+  const n = prompt(`Cuantas unidades ingresan de "${a.nombre}"?`, "1");
+  if (n === null) return;
+  const cant = parseInt(n, 10);
+  if (isNaN(cant) || cant === 0) { aviso("Cantidad no valida", false); return; }
+  const r = await fetch(`/api/articulos/${id}/ingreso?cantidad=${cant}`, { method: "POST" });
+  if (!r.ok) { aviso("No se pudo ingresar", false); return; }
+  aviso(`Stock actualizado: ${cant > 0 ? "+" : ""}${cant}`);
+  cargar();
+}
+
+async function desactivar(id) {
+  const a = articulos.find(x => x.id === id);
+  if (!confirm(`Quitar "${a.nombre}" del listado?\n\nNo se borra: las ventas viejas lo conservan.`)) return;
+  await fetch(`/api/articulos/${id}`, { method: "DELETE" });
+  aviso("Articulo quitado");
+  cargar();
+}
+
+// ==================================================== opciones de un articulo
+let articuloOpc = null;
+
+function abrirOpciones(id) {
+  articuloOpc = articulos.find(a => a.id === id);
+  $("opc-titulo").textContent = "Opciones de " + articuloOpc.nombre;
+  pintarOpciones();
+  $("capa-opciones").classList.add("ver");
+}
+
+function cerrarOpciones() {
+  $("capa-opciones").classList.remove("ver");
+  articuloOpc = null;
+  cargar();
+}
+
+async function refrescarOpc() {
+  const g = await (await fetch(`/api/articulos/${articuloOpc.id}/grupos`)).json();
+  articuloOpc.grupos = g;
+  pintarOpciones();
+}
+
+function pintarGrupo(gr, nivel) {
+  return `
+    <div class="grupo nivel-${Math.min(nivel, 3)}">
+      <div class="grupo-cab">
+        <b>${escapar(gr.nombre)}</b>
+        <span class="regla">${gr.multiple ? "se combinan" : "solo una"}${
+          gr.minimo === 0 ? " · opcional" : " · obligatorio"}</span>
+        <button class="x" onclick="borrarGrupo(${gr.id})" title="Borrar grupo">&times;</button>
+      </div>
+      ${gr.opciones.map(o => `
+        <div class="opc-fila">
+          <span class="n">${escapar(o.nombre)}
+            ${o.controla_stock && o.stock <= 0 ? '<span class="etq sin">sin stock</span>' : ""}</span>
+          <span class="e">${o.precio_extra ? "+ " + plata(o.precio_extra) : "sin costo"}</span>
+          ${o.controla_stock
+            ? `<span class="stk">${o.stock} u.</span>
+               <button class="mas" onclick="ingresarOpcion(${o.id})">+ Stock</button>`
+            : `<button class="sub" onclick="contarStock(${o.id})"
+                       title="Empezar a contar unidades de esta opcion">contar stock</button>`}
+          <button class="sub" onclick="agregarGrupo(${o.id}, '${escapar(o.nombre).replace(/'/g, "\\'")}')"
+                  title="Opciones que aparecen solo al elegir ${escapar(o.nombre)}">+ subgrupo</button>
+          <button class="x" onclick="borrarOpcion(${o.id})" title="Borrar">&times;</button>
+        </div>
+        ${o.subgrupos.map(s => pintarGrupo(s, nivel + 1)).join("")}
+      `).join("")}
+      <div class="opc-nueva">
+        <input type="text" id="o-nom-${gr.id}" placeholder="Nombre (Manjar, Nutella...)">
+        <input type="number" id="o-pre-${gr.id}" placeholder="Extra $" value="0">
+        <label><input type="checkbox" id="o-cs-${gr.id}"
+                      onchange="$('o-stk-${gr.id}').disabled = !this.checked"> stock</label>
+        <input type="number" class="chico" id="o-stk-${gr.id}" placeholder="Unid." value="0" disabled>
+        <button onclick="agregarOpcion(${gr.id})">Agregar</button>
+      </div>
+    </div>`;
+}
+
+function todosLosGrupos(grupos, salida = []) {
+  for (const g of grupos) {
+    salida.push(g);
+    for (const o of g.opciones) todosLosGrupos(o.subgrupos, salida);
+  }
+  return salida;
+}
+
+function pintarOpciones() {
+  const g = articuloOpc.grupos || [];
+  if (!g.length) {
+    $("opc-cuerpo").innerHTML =
+      '<div class="vacio">Sin grupos todavía. Crea el primero abajo.</div>';
+    return;
+  }
+  $("opc-cuerpo").innerHTML = g.map(gr => pintarGrupo(gr, 0)).join("");
+
+  for (const gr of todosLosGrupos(g)) {
+    for (const campo of [`o-nom-${gr.id}`, `o-pre-${gr.id}`, `o-stk-${gr.id}`]) {
+      $(campo).addEventListener("keydown", e => {
+        if (e.key === "Enter") agregarOpcion(gr.id);
+      });
+    }
+  }
+}
+
+// padreId = null crea un grupo de primer nivel con lo que diga el formulario
+// de abajo. Con padreId, cuelga de esa opcion y pide solo el nombre.
+async function agregarGrupo(padreId, padreNombre) {
+  let nombre, multiple, minimo;
+  if (padreId === null) {
+    nombre = $("g-nombre").value.trim();
+    multiple = $("g-multiple").value === "1";
+    minimo = parseInt($("g-minimo").value, 10);
+  } else {
+    nombre = (prompt(`Nombre del grupo que aparece al elegir "${padreNombre}":\n\n` +
+                     `(por ejemplo "Fruta", "Extra", "Salsa")`) || "").trim();
+    multiple = true;
+    minimo = 0;
+  }
+  if (!nombre) { if (padreId === null) aviso("Ponle nombre al grupo", false); return; }
+
+  const r = await fetch(`/api/articulos/${articuloOpc.id}/grupos`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      nombre, multiple, minimo,
+      opcion_padre_id: padreId,
+      orden: todosLosGrupos(articuloOpc.grupos || []).length
+    })
+  });
+  if (!r.ok) { aviso("No se pudo crear el grupo", false); return; }
+  if (padreId === null) $("g-nombre").value = "";
+  refrescarOpc();
+}
+
+async function borrarGrupo(id) {
+  if (!confirm("¿Borrar este grupo y todas sus opciones?\n\nLas ventas ya hechas no cambian.")) return;
+  await fetch(`/api/grupos/${id}`, { method: "DELETE" });
+  refrescarOpc();
+}
+
+async function agregarOpcion(grupoId) {
+  const nombre = $(`o-nom-${grupoId}`).value.trim();
+  if (!nombre) { aviso("Ponle nombre a la opción", false); return; }
+  const extra = parseInt($(`o-pre-${grupoId}`).value, 10) || 0;
+  const controla = $(`o-cs-${grupoId}`).checked;
+  const stock = controla ? (parseInt($(`o-stk-${grupoId}`).value, 10) || 0) : 0;
+  const r = await fetch(`/api/grupos/${grupoId}/opciones`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nombre, precio_extra: extra, controla_stock: controla, stock })
+  });
+  if (!r.ok) { aviso("No se pudo agregar", false); return; }
+  refrescarOpc();
+}
+
+function buscarOpcion(grupos, id) {
+  for (const g of grupos) {
+    for (const o of g.opciones) {
+      if (o.id === id) return o;
+      const h = buscarOpcion(o.subgrupos, id);
+      if (h) return h;
+    }
+  }
+  return null;
+}
+
+async function ingresarOpcion(id) {
+  const o = buscarOpcion(articuloOpc.grupos || [], id);
+  const n = prompt(`Cuantas unidades ingresan de "${o.nombre}"?`, "1");
+  if (n === null) return;
+  const cant = parseInt(n, 10);
+  if (isNaN(cant) || cant === 0) { aviso("Cantidad no valida", false); return; }
+  const r = await fetch(`/api/opciones/${id}/ingreso?cantidad=${cant}`, { method: "POST" });
+  if (!r.ok) { aviso("No se pudo ingresar", false); return; }
+  aviso(`Stock actualizado: ${cant > 0 ? "+" : ""}${cant}`);
+  refrescarOpc();
+}
+
+// Pasa una opcion que no contaba a contar, pidiendo cuantas hay ahora.
+async function contarStock(id) {
+  const o = buscarOpcion(articuloOpc.grupos || [], id);
+  const n = prompt(`Cuantas unidades hay ahora de "${o.nombre}"?`, "0");
+  if (n === null) return;
+  const stock = parseInt(n, 10);
+  if (isNaN(stock)) { aviso("Cantidad no valida", false); return; }
+  const r = await fetch(`/api/opciones/${id}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nombre: o.nombre, precio_extra: o.precio_extra, activa: !!o.activa,
+                           orden: o.orden, controla_stock: true, stock })
+  });
+  if (!r.ok) { aviso("No se pudo cambiar", false); return; }
+  refrescarOpc();
+}
+
+async function borrarOpcion(id) {
+  await fetch(`/api/opciones/${id}`, { method: "DELETE" });
+  refrescarOpc();
+}
+
+$("nombre").addEventListener("keydown", e => { if (e.key === "Enter") guardar(); });
+$("precio").addEventListener("keydown", e => { if (e.key === "Enter") guardar(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("capa-opciones").classList.contains("ver")) cerrarOpciones();
+});
+
+cargar();
+</script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedidos</title>
+<style>
+  /* Pantalla para el cliente. Todo lo operativo se omite a proposito:
+     nada de instrucciones, ni tiempos de espera, ni avisos de retraso.
+     Sigue siendo clicable, pero eso solo lo sabe quien atiende. */
+  :root {
+    --fondo:#ffffff;
+    --tinta:#1b1f24;
+    --suave:#9aa4ae;
+    --linea:#e8ebee;
+    --prep-fondo:#f6f7f9;
+    --prep-num:#8b95a0;
+    --listo:#17915a;
+    --listo-claro:#e9f7f0;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    margin:0; background:var(--fondo); color:var(--tinta);
+    font:16px/1.4 "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* Todo se mide contra el ancho de la pantalla. En un televisor de 1920
+     o mas, un tamano fijo en pixeles queda diminuto y el cliente no lo lee
+     desde la mesa. */
+  header {
+    display:flex; align-items:baseline;
+    padding:clamp(18px,2.2vh,40px) clamp(24px,2.6vw,64px) clamp(12px,1.4vh,26px);
+  }
+  header h1 { margin:0; font-size:clamp(20px,1.9vw,42px);
+              font-weight:600; letter-spacing:-.01em; }
+  header .sep { flex:1; }
+  header .reloj {
+    font-size:clamp(20px,1.9vw,42px); font-weight:600;
+    font-variant-numeric:tabular-nums; color:var(--suave);
+  }
+
+  .columnas {
+    flex:1; display:grid; grid-template-columns:1fr 1.3fr;
+    gap:clamp(24px,2.8vw,70px);
+    padding:0 clamp(24px,2.6vw,64px) clamp(20px,2.4vh,44px);
+    min-height:0;
+  }
+  .columna { display:flex; flex-direction:column; min-height:0; }
+
+  .titulo {
+    font-size:clamp(13px,1.05vw,24px); font-weight:700; text-transform:uppercase;
+    letter-spacing:.14em; color:var(--suave);
+    padding-bottom:clamp(10px,1.1vh,20px); margin-bottom:clamp(14px,1.7vh,32px);
+    border-bottom:3px solid var(--linea);
+  }
+  .columna.listo .titulo { color:var(--listo); border-color:var(--listo); }
+
+  .tarjetas {
+    flex:1; overflow-y:auto; display:grid; align-content:start;
+    gap:clamp(12px,1.3vw,30px);
+    grid-template-columns:repeat(auto-fill, minmax(clamp(140px,13vw,280px),1fr));
+  }
+  .columna.listo .tarjetas {
+    grid-template-columns:repeat(auto-fill, minmax(clamp(180px,19vw,420px),1fr));
+  }
+  .tarjetas::-webkit-scrollbar { width:0; }
+
+  /* Tarjeta: el numero va chico en la esquina superior izquierda; lo que
+     manda es el producto centrado y, debajo, cada opcion elegida en su
+     propia linea. Asi quien prepara lee "Manjar / Platano / si" de arriba
+     abajo sin descifrar una frase. */
+  .pedido {
+    position:relative; border:none; font:inherit; cursor:pointer;
+    text-align:center; color:inherit;
+    /* Un boton centra su contenido en vertical; aqui el producto tiene
+       que quedar arriba aunque la tarjeta vecina sea mas alta. */
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:flex-start;
+    border-radius:clamp(12px,1vw,26px);
+    padding:clamp(30px,3vw,64px) clamp(12px,1.2vw,28px) clamp(16px,1.8vw,40px);
+    min-height:clamp(120px,12vw,260px);
+  }
+  /* Solo anima lo que aparece por primera vez en esa columna. Si animara
+     todo en cada refresco, el tablero parpadearia entero delante del
+     cliente cada vez que se marca un pedido. */
+  .pedido.nuevo { animation:entrar .35s ease-out; }
+  @keyframes entrar { from { opacity:0; transform:scale(.94); } }
+
+  .num {
+    position:absolute; top:clamp(8px,.8vw,18px); left:clamp(12px,1.1vw,24px);
+    font-weight:800; line-height:1; font-variant-numeric:tabular-nums;
+  }
+
+  .columna.prep .pedido { background:var(--prep-fondo); }
+  .columna.prep .num { font-size:clamp(24px,2.4vw,54px); color:var(--prep-num); }
+
+  .columna.listo .pedido {
+    background:var(--listo); color:#fff;
+    box-shadow:0 clamp(5px,.5vw,12px) clamp(14px,1.5vw,34px) rgba(23,145,90,.22);
+  }
+  .columna.listo .num { font-size:clamp(30px,3vw,70px); }
+
+  .detalle { color:var(--tinta); width:100%; }
+  .columna.listo .detalle { color:#fff; }
+  .detalle .it { display:block; }
+  .detalle .it + .it {
+    margin-top:clamp(10px,1vw,22px); padding-top:clamp(8px,.8vw,18px);
+    border-top:1px solid var(--linea);
+  }
+  .columna.listo .detalle .it + .it { border-color:rgba(255,255,255,.35); }
+  .detalle .nombre {
+    display:block; font-weight:700; line-height:1.15;
+    font-size:clamp(18px,1.7vw,40px);
+  }
+  /* Cada opcion en su linea, debajo del producto. */
+  .detalle .opc {
+    display:block; font-weight:500; line-height:1.3;
+    font-size:clamp(15px,1.35vw,32px); color:var(--suave);
+  }
+  .columna.listo .detalle .opc { color:rgba(255,255,255,.92); }
+  /* Lo que cuelga de una opcion (Manjar > Frutilla) va sangrado bajo ella. */
+  .detalle .opc.hija { padding-left:1.2em; font-size:.9em; opacity:.85; }
+  .detalle .opc.hija::before { content:"› "; }
+
+  .vacio { grid-column:1/-1; color:#ccd3d9; font-size:clamp(15px,1.3vw,28px);
+           padding:clamp(30px,4vh,80px) 0; text-align:center; }
+
+  /* Franja para el cliente: el QR que abre WhatsApp con "Pedido " escrito.
+     Solo aparece si WhatsApp esta vinculado y se dejo activada en /whatsapp. */
+  .wsp {
+    display:none; align-items:center; gap:clamp(12px,1.4vw,30px);
+    padding:clamp(8px,1.2vh,22px) clamp(24px,2.6vw,64px) clamp(14px,1.8vh,34px);
+    border-top:1px solid var(--linea); color:var(--tinta);
+  }
+  .wsp.ver { display:flex; }
+  .wsp img { height:clamp(64px,10vh,150px); width:auto; image-rendering:pixelated; }
+  .wsp .t1 { font-size:clamp(16px,1.5vw,34px); font-weight:600; }
+  .wsp .t2 { font-size:clamp(13px,1.1vw,26px); color:#5f6b76; margin-top:.15em; }
+
+  /* Discretos a proposito: el cliente no tiene por que fijarse en esto. */
+  .aparte {
+    position:fixed; left:14px; bottom:10px; font-size:11px; color:#dfe4e8;
+  }
+  .aparte button { background:none; border:none; color:#b9c2ca; cursor:pointer;
+                   font:inherit; text-decoration:underline; padding:0 0 0 6px; }
+  .aparte button:hover { color:var(--tinta); }
+  .sincon { position:fixed; right:14px; bottom:10px; font-size:11px;
+            color:#d94040; display:none; }
+  .sincon.ver { display:block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pedidos</h1>
+  <div class="sep"></div>
+  <div class="reloj" id="reloj"></div>
+</header>
+
+<div class="columnas">
+  <div class="columna prep">
+    <div class="titulo">En preparacion</div>
+    <div class="tarjetas" id="lista-prep"></div>
+  </div>
+  <div class="columna listo">
+    <div class="titulo">Listos para retirar</div>
+    <div class="tarjetas" id="lista-listo"></div>
+  </div>
+</div>
+
+<div class="wsp" id="wsp">
+  <img id="wsp-qr" alt="">
+  <div>
+    <div class="t1">¿Te avisamos por WhatsApp cuando esté listo?</div>
+    <div class="t2">Escanea el código y envía tu número de pedido</div>
+  </div>
+</div>
+
+<div class="aparte" id="aparte"></div>
+<div class="sincon" id="sincon">Sin conexion</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ultimoEntregado = null;
+let firmaPrevia = "";
+
+function escapar(s) {
+  return (s || "").replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Cada opcion en su propia linea, en orden de arbol. Las que tienen padre
+// van sangradas debajo de la anterior sin padre:
+//   Manjar
+//     › Frutilla
+//   Nutella
+function lineasOpciones(ops) {
+  return ops.map(o =>
+    `<span class="opc${o.padre ? " hija" : ""}">${escapar(o.nombre)}</span>`
+  ).join("");
+}
+
+// Que tarjetas ya se mostraron, por columna. Un pedido que cambia de
+// columna cuenta como nuevo ahi, y se anima; los demas no se tocan.
+let vistos = new Set();
+
+function tarjeta(p, columna) {
+  const detalle = p.items.map(i => {
+    const nombre = (i.cantidad > 1 ? i.cantidad + " " : "") + escapar(i.nombre);
+    // Sin esto, quien prepara no sabe de que es el waffle.
+    const op = (i.opciones && i.opciones.length) ? lineasOpciones(i.opciones) : "";
+    return `<span class="it"><span class="nombre">${nombre}</span>${op}</span>`;
+  }).join("");
+  const clave = columna + ":" + p.id;
+  const nuevo = vistos.has(clave) ? "" : " nuevo";
+  return `<button class="pedido${nuevo}" onclick="${
+      columna === "prep" ? `avanzar(${p.id},'listo')` : `avanzar(${p.id},'entregado')`}">
+    <div class="num">${p.numero}</div>
+    <div class="detalle">${detalle}</div>
+  </button>`;
+}
+
+async function cargar() {
+  let d;
+  try {
+    d = await (await fetch("/api/pedidos")).json();
+    $("sincon").className = "sincon";
+  } catch (e) {
+    $("sincon").className = "sincon ver";
+    return;
+  }
+
+  // Solo se repinta si algo cambio: asi las tarjetas no re-animan cada
+  // tres segundos delante del cliente.
+  const firma = JSON.stringify(d.pedidos.map(p => [p.id, p.estado]));
+  if (firma === firmaPrevia) return;
+  firmaPrevia = firma;
+
+  const prep = d.pedidos.filter(p => p.estado === "preparando");
+  const listos = d.pedidos.filter(p => p.estado === "listo");
+
+  $("lista-prep").innerHTML = prep.length
+    ? prep.map(p => tarjeta(p, "prep")).join("")
+    : '<div class="vacio">&nbsp;</div>';
+
+  $("lista-listo").innerHTML = listos.length
+    ? listos.map(p => tarjeta(p, "listo")).join("")
+    : '<div class="vacio">&nbsp;</div>';
+
+  // Se rehace el conjunto con lo que hay ahora, para que no crezca sin fin
+  // y para que un pedido que vuelva atras se anime otra vez.
+  vistos = new Set([
+    ...prep.map(p => "prep:" + p.id),
+    ...listos.map(p => "listo:" + p.id),
+  ]);
+}
+
+async function avanzar(id, destino) {
+  const r = await fetch(`/api/pedidos/${id}/${destino}`, { method: "POST" });
+  const d = await r.json();
+  if (r.ok && destino === "entregado") {
+    ultimoEntregado = id;
+    $("aparte").innerHTML =
+      `${d.numero}<button onclick="deshacer()">deshacer</button>`;
+    setTimeout(() => { if (ultimoEntregado === id) $("aparte").textContent = ""; }, 8000);
+  }
+  firmaPrevia = "";
+  cargar();
+}
+
+async function deshacer() {
+  if (!ultimoEntregado) return;
+  await fetch(`/api/pedidos/${ultimoEntregado}/volver`, { method: "POST" });
+  ultimoEntregado = null;
+  $("aparte").textContent = "";
+  firmaPrevia = "";
+  cargar();
+}
+
+function reloj() {
+  $("reloj").textContent = new Date().toLocaleTimeString("es-CL",
+    { hour: "2-digit", minute: "2-digit" });
+}
+
+// Pantalla completa con F. Sin cartel: lo sabe quien monta la pantalla.
+document.addEventListener("keydown", e => {
+  if (e.key === "f" || e.key === "F") {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+});
+
+// La franja de WhatsApp se enciende sola cuando hay cuenta vinculada.
+let qrMostrado = null;
+async function cargarWsp() {
+  try {
+    const d = await (await fetch("/api/wsp/estado")).json();
+    const mostrar = !!(d.conectado && d.numero && d.ajustes && d.ajustes.qr_en_pantalla);
+    if (mostrar && qrMostrado !== d.numero) {
+      $("wsp-qr").src = "/api/wsp/mostrador.png?n=" + d.numero;
+      qrMostrado = d.numero;
+    }
+    $("wsp").className = mostrar ? "wsp ver" : "wsp";
+  } catch (e) {
+    $("wsp").className = "wsp";
+  }
+}
+
+reloj();
+cargar();
+cargarWsp();
+setInterval(reloj, 10000);
+setInterval(cargar, 3000);
+setInterval(cargarWsp, 60000);
+</script>
+</body>
+</html>

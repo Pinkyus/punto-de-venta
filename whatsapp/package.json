@@ -1,0 +1,16 @@
+{
+  "name": "punto-de-venta-whatsapp",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Puente entre el punto de venta y WhatsApp (cuenta normal, via Baileys)",
+  "type": "module",
+  "main": "servicio.js",
+  "scripts": {
+    "start": "node servicio.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
