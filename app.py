@@ -699,7 +699,12 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
 
         con.execute("UPDATE ventas SET estado = 'anulada' WHERE id = ?", (venta_id,))
         con.commit()
-        wsp.al_entregar(venta_id)        # sin pedido no hay a quien avisar: fuera el numero
+        # Sin pedido no hay a quien avisar: fuera el numero. La anulacion ya
+        # quedo hecha; si esto falla no se responde error (limpiar_viejos lo cubre).
+        try:
+            wsp.al_entregar(venta_id)
+        except Exception as e:
+            print(f"[whatsapp] no se pudieron cancelar los avisos de la venta {venta_id}: {e}")
         return {"ok": True, "anulacion_id": anulacion_id}
     except HTTPException:
         con.rollback()
