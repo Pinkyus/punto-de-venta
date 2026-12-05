@@ -27,6 +27,7 @@ import urllib.request
 from datetime import datetime
 
 import db
+import wsp
 
 # Cuantas copias conservar en cada destino
 MANTENER_RECIENTES = 24     # las ultimas, sin importar el dia
@@ -64,6 +65,25 @@ def _snapshot(destino_tmp):
     finally:
         copia.close()
         origen.close()
+
+
+def _enmascarar_telefonos(ruta):
+    """Los celulares de los clientes no viajan a los respaldos (D:, OneDrive):
+    en la copia quedan enmascarados, con la misma regla que usa wsp."""
+    con = sqlite3.connect(ruta)
+    try:
+        con.execute("PRAGMA secure_delete = ON")   # que el numero viejo no quede en paginas libres
+        try:
+            filas = con.execute("SELECT id, telefono FROM avisos").fetchall()
+        except sqlite3.OperationalError:              # base vieja, sin tabla de avisos
+            return
+        for id_, telefono in filas:
+            oculto = wsp.enmascarar(telefono)
+            if oculto != telefono:
+                con.execute("UPDATE avisos SET telefono = ? WHERE id = ?", (oculto, id_))
+        con.commit()
+    finally:
+        con.close()
 
 
 def _resumen(ruta):
@@ -133,6 +153,7 @@ def hacer_respaldo(verboso=True):
         # respaldo solo puede dejar la copia con mas, nunca con menos.
         esperado = _resumen(db.RUTA_DB)
         _snapshot(temporal)
+        _enmascarar_telefonos(temporal)
         obtenido = _resumen(temporal)
 
         if obtenido["integridad"] != "ok":

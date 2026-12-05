@@ -144,6 +144,28 @@ check("detecta la copia con menos ventas", inf4["ok"], False)
 afirmar("el error dice por que", "ventas" in (inf4.get("error") or ""), f"({inf4.get('error')})")
 check("se imprimio el fallo", len(impresos), 1)
 
+print("\n=== 3d. los celulares de clientes llegan enmascarados al respaldo ===")
+c = db.conectar()
+vid = c.execute("SELECT MIN(id) AS i FROM ventas").fetchone()["i"]
+c.execute("INSERT INTO avisos (venta_id, telefono, origen, creado_en) VALUES (?,?,?,?)",
+          (vid, "56912345678", "caja", db.ahora()))
+c.commit()
+c.close()
+inf5 = respaldo.hacer_respaldo(verboso=False)
+check("respaldo ok", inf5["ok"], True)
+d5 = next(d for d in inf5["destinos"] if d["ok"])
+c = sqlite3.connect(os.path.join(d5["ruta"], inf5["archivo"]))
+check("en la copia va enmascarado", c.execute("SELECT telefono FROM avisos").fetchone()[0], "569****5678")
+c.close()
+with open(os.path.join(d5["ruta"], inf5["archivo"]), "rb") as f:
+    afirmar("el numero entero no queda en el archivo", b"56912345678" not in f.read())
+c = db.conectar()
+check("en la base de la caja sigue entero", c.execute("SELECT telefono FROM avisos").fetchone()[0],
+      "56912345678")
+c.execute("DELETE FROM avisos")
+c.commit()
+c.close()
+
 print("\n=== 4. el archivo copiado se abre y tiene los datos ===")
 destino = next(d for d in inf["destinos"] if d["ok"])
 ruta = os.path.join(destino["ruta"], inf["archivo"])

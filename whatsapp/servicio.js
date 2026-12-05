@@ -138,7 +138,8 @@ async function entrante(m) {
   if (!telefono) { log('mensaje sin numero identificable; se ignora'); return }
   const texto = textoDe(m).trim()
   estado.recibidos += 1
-  log(`de +${telefono}: ${texto || '(sin texto)'}`)
+  // El registro no guarda el numero entero ni lo que escribio el cliente
+  log(`mensaje de ...${telefono.slice(-4)}`)
 
   try { await sock.readMessages([key]) } catch {}
 
@@ -178,7 +179,7 @@ async function enviar(telefono, texto) {
   const [info] = await sock.onWhatsApp(digitos)
   if (!info?.exists) throw Object.assign(new Error('Ese numero no tiene WhatsApp'), { codigo: 404 })
   const r = await enviarA(info.jid, texto)
-  log(`a +${digitos}: ${texto}`)
+  log(`a ...${digitos.slice(-4)}: ${texto}`)
   return r?.key?.id || null
 }
 

@@ -278,5 +278,29 @@ with ServidorTemporal() as s:
     m.check("enmascarar", wsp.enmascarar("56912345678"), "569****5678")
     m.check("bonito enmascarado", wsp.bonito("569****5678"), "+56 9 **** 5678")
 
+    print("\n=== 15. anular un pedido: no se avisa y el numero se enmascara ===")
+    v7 = vender(C)
+    s.pedir(f"/api/ventas/{v7['id']}/aviso", {"telefono": "977777000"})
+    s.pedir(f"/api/ventas/{v7['id']}/anular", metodo="POST")
+    a7 = aviso_de(v7["id"])[0]
+    m.check("aviso cancelado y enmascarado", (a7["estado"], "*" in a7["telefono"]), ("cancelado", True))
+    m.check("no se puede marcar listo un pedido anulado",
+            s.pedir(f"/api/pedidos/{v7['id']}/listo", metodo="POST").get("_codigo"), 400)
+    time.sleep(1.5)
+    m.check("no salio ningun mensaje", len(enviados_a("56977777000")), 0)
+
+    print("\n=== 16. con WhatsApp apagado, al arrancar igual se enmascaran los viejos ===")
+    v8 = vender(C)
+    s.pedir(f"/api/ventas/{v8['id']}/aviso", {"telefono": "988880000"})
+    con = sqlite3.connect(os.environ["POS_DB"])
+    con.execute("UPDATE avisos SET creado_en = '2020-01-01T10:00:00' WHERE venta_id = ?", (v8["id"],))
+    con.commit()
+    con.close()
+    s.reiniciar(POS_WSP="0")
+    m.check("WhatsApp apagado en este arranque", s.pedir("/api/wsp/estado")["activo"], False)
+    a8 = aviso_de(v8["id"])[0]
+    m.check("numero viejo enmascarado al arrancar", (a8["estado"], "*" in a8["telefono"]),
+            ("cancelado", True))
+
 falso.shutdown()
 sys.exit(m.resumen())

@@ -50,6 +50,13 @@ def arrancar():
         print(f"[base] Mudada fuera de OneDrive a: {mudada}")
     print(f"[base] {db.RUTA_DB}")
 
+    # Los telefonos viejos se enmascaran aunque WhatsApp este apagado: si no,
+    # con POS_WSP=0 quedarian enteros para siempre (el hilo de avisos no corre).
+    try:
+        wsp.limpiar_viejos()
+    except Exception as e:
+        print(f"[whatsapp] no se pudieron enmascarar los avisos viejos: {e}")
+
     # Uno al abrir: si el dia anterior termino mal, esto lo captura.
     try:
         _ultimo_respaldo["informe"] = respaldo.hacer_respaldo(verboso=True)
@@ -671,6 +678,7 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
 
         con.execute("UPDATE ventas SET estado = 'anulada' WHERE id = ?", (venta_id,))
         con.commit()
+        wsp.al_entregar(venta_id)        # sin pedido no hay a quien avisar: fuera el numero
         return {"ok": True, "anulacion_id": anulacion_id}
     except HTTPException:
         con.rollback()
@@ -781,12 +789,14 @@ def _cambiar_estado(venta_id: int, nuevo: str, campo_fecha: Optional[str]):
     con = db.conectar()
     try:
         v = con.execute(
-            "SELECT numero_pedido, estado_pedido FROM ventas WHERE id = ?", (venta_id,)
+            "SELECT numero_pedido, estado_pedido, estado FROM ventas WHERE id = ?", (venta_id,)
         ).fetchone()
         if not v:
             raise HTTPException(404, "No existe ese pedido")
         if v["numero_pedido"] is None:
             raise HTTPException(400, "Esa venta no genero pedido")
+        if v["estado"] == "anulada":
+            raise HTTPException(400, "Esa venta esta anulada")
 
         if campo_fecha:
             con.execute(
