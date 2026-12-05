@@ -99,6 +99,51 @@ check("respaldo con la base ocupada", inf2["ok"], True)
 check("integridad", inf2["verificacion"]["integridad"], "ok")
 check("no copio la venta sin confirmar", inf2["verificacion"]["ventas"], 3)
 
+print("\n=== 3b. una venta que entra durante el respaldo no lo hace fallar ===")
+_snapshot_real = respaldo._snapshot
+
+
+def _snapshot_con_venta(destino_tmp):
+    _snapshot_real(destino_tmp)
+    c = db.conectar()                # entra una venta justo despues de copiar
+    c.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, medio_pago, estado) "
+              "VALUES (?,?,840,160,1000,'efectivo','completada')", (db.hoy(), db.ahora()))
+    c.commit()
+    c.close()
+
+
+respaldo._snapshot = _snapshot_con_venta
+inf3 = respaldo.hacer_respaldo(verboso=False)
+respaldo._snapshot = _snapshot_real
+check("respaldo ok aunque entro una venta", inf3["ok"], True)
+c = db.conectar()
+c.execute("DELETE FROM ventas WHERE id = (SELECT MAX(id) FROM ventas)")   # se deja como estaba
+c.commit()
+c.close()
+
+print("\n=== 3c. un respaldo fallido tambien se imprime ===")
+impresos = []
+_imprimir_real = respaldo._imprimir
+respaldo._imprimir = impresos.append
+
+
+def _snapshot_que_pierde(destino_tmp):
+    _snapshot_real(destino_tmp)
+    c = sqlite3.connect(destino_tmp)
+    c.execute("DELETE FROM venta_items")
+    c.execute("DELETE FROM ventas")
+    c.commit()
+    c.close()
+
+
+respaldo._snapshot = _snapshot_que_pierde
+inf4 = respaldo.hacer_respaldo(verboso=True)
+respaldo._snapshot = _snapshot_real
+respaldo._imprimir = _imprimir_real
+check("detecta la copia con menos ventas", inf4["ok"], False)
+afirmar("el error dice por que", "ventas" in (inf4.get("error") or ""), f"({inf4.get('error')})")
+check("se imprimio el fallo", len(impresos), 1)
+
 print("\n=== 4. el archivo copiado se abre y tiene los datos ===")
 destino = next(d for d in inf["destinos"] if d["ok"])
 ruta = os.path.join(destino["ruta"], inf["archivo"])

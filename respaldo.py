@@ -117,7 +117,10 @@ def _limpiar(carpeta):
 def hacer_respaldo(verboso=True):
     """Hace, verifica y distribuye una copia. Devuelve un informe."""
     if not os.path.exists(db.RUTA_DB):
-        return {"ok": False, "error": "No existe la base todavia"}
+        informe = {"ok": False, "error": "No existe la base todavia", "destinos": []}
+        if verboso:
+            _imprimir(informe)
+        return informe
 
     marca = datetime.now().strftime("%Y%m%d-%H%M%S")
     nombre = f"pos-{marca}.db"
@@ -126,23 +129,22 @@ def hacer_respaldo(verboso=True):
     informe = {"ok": False, "archivo": nombre, "cuando": db.ahora(), "destinos": []}
 
     try:
-        _snapshot(temporal)
-
+        # Lo esperado se mide ANTES de copiar: una venta que entre durante el
+        # respaldo solo puede dejar la copia con mas, nunca con menos.
         esperado = _resumen(db.RUTA_DB)
+        _snapshot(temporal)
         obtenido = _resumen(temporal)
 
         if obtenido["integridad"] != "ok":
-            informe["error"] = f"La copia salio corrupta: {obtenido['integridad']}"
-            return informe
+            raise RuntimeError(f"La copia salio corrupta: {obtenido['integridad']}")
 
         # Las ventas solo crecen. Si la copia trae menos, algo salio mal.
         if obtenido["ventas"] is not None and esperado["ventas"] is not None:
             if obtenido["ventas"] < esperado["ventas"]:
-                informe["error"] = (
+                raise RuntimeError(
                     f"La copia tiene {obtenido['ventas']} ventas y el original "
                     f"{esperado['ventas']}"
                 )
-                return informe
 
         informe["verificacion"] = obtenido
 
