@@ -337,7 +337,7 @@ function pintarGrupo(gr, nivel) {
                <button class="mas" onclick="ingresarOpcion(${o.id})">+ Stock</button>`
             : `<button class="sub" onclick="contarStock(${o.id})"
                        title="Empezar a contar unidades de esta opcion">contar stock</button>`}
-          <button class="sub" onclick="agregarGrupo(${o.id}, '${escapar(o.nombre).replace(/'/g, "\\'")}')"
+          <button class="sub" onclick="agregarGrupo(${o.id})"
                   title="Opciones que aparecen solo al elegir ${escapar(o.nombre)}">+ subgrupo</button>
           <button class="x" onclick="borrarOpcion(${o.id})" title="Borrar">&times;</button>
         </div>
@@ -382,13 +382,16 @@ function pintarOpciones() {
 
 // padreId = null crea un grupo de primer nivel con lo que diga el formulario
 // de abajo. Con padreId, cuelga de esa opcion y pide solo el nombre.
-async function agregarGrupo(padreId, padreNombre) {
+// El nombre del padre se busca por id: meterlo en el onclick se rompia con
+// comillas o barras en el nombre.
+async function agregarGrupo(padreId) {
   let nombre, multiple, minimo;
   if (padreId === null) {
     nombre = $("g-nombre").value.trim();
     multiple = $("g-multiple").value === "1";
     minimo = parseInt($("g-minimo").value, 10);
   } else {
+    const padreNombre = buscarOpcion(articuloOpc.grupos || [], padreId).nombre;
     nombre = (prompt(`Nombre del grupo que aparece al elegir "${padreNombre}":\n\n` +
                      `(por ejemplo "Fruta", "Extra", "Salsa")`) || "").trim();
     multiple = true;

@@ -1169,6 +1169,14 @@ def informe_turno(turno_id: int):
         con.close()
 
 
+def _celda(valor):
+    """Un texto que empieza con = + - @ Excel lo toma como formula: se le
+    antepone ' para que se vea tal cual. Los numeros (negativos incluidos) no."""
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
+        return "'" + valor
+    return valor
+
+
 @app.get("/api/turnos/{turno_id}/ventas.csv")
 def ventas_turno_csv(turno_id: int):
     """Las ventas del turno en CSV, para el contador o para Excel."""
@@ -1197,10 +1205,11 @@ def ventas_turno_csv(turno_id: int):
                         "SELECT nombre, padre FROM venta_item_opciones "
                         "WHERE venta_item_id = ? ORDER BY id", (it["id"],))
                 )
-                w.writerow([v["id"], v["creada_en"][11:16], v["numero_pedido"] or "",
-                            v["estado"], v["medio_pago"], v["neto"], v["iva"], v["total"],
-                            it["nombre"], ops, it["cantidad"], it["precio_unitario"],
-                            it["subtotal"]])
+                w.writerow([_celda(x) for x in (
+                    v["id"], v["creada_en"][11:16], v["numero_pedido"] or "",
+                    v["estado"], v["medio_pago"], v["neto"], v["iva"], v["total"],
+                    it["nombre"], ops, it["cantidad"], it["precio_unitario"],
+                    it["subtotal"])])
         # BOM para que Excel en Windows abra los acentos bien
         cuerpo = "﻿" + buf.getvalue()
         return Response(

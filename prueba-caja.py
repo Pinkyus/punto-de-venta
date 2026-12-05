@@ -129,4 +129,13 @@ with ServidorTemporal() as s:
               f"({t3['pedidos']['minutos_promedio']} min)")
     m.check("un pedido pendiente (listo sin entregar)", t3["pedidos"]["pendientes"], 1)
 
+    print("\n=== 11. el csv no deja formulas sueltas y respeta los negativos ===")
+    raro = s.pedir("/api/articulos", {"nombre": "=1+1", "precio": 700, "controla_stock": False})
+    vr = vender([(raro["id"], 1)], "efectivo")
+    s.pedir(f"/api/ventas/{vr['id']}/anular", metodo="POST")
+    with urllib.request.urlopen(f"{s.base}/api/turnos/{t3['turno']['id']}/ventas.csv") as r:
+        csv = r.read().decode("utf-8-sig")
+    m.afirmar("el nombre va con ' delante", ";'=1+1;" in csv)
+    m.afirmar("el negativo de la anulacion queda como numero", ";-700;" in csv and "'-700" not in csv)
+
 sys.exit(m.resumen())
