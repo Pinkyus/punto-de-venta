@@ -534,6 +534,8 @@ def crear_venta(v: VentaEntrada):
             ).fetchone()
             if not art:
                 raise HTTPException(400, f"Articulo {linea.articulo_id} no existe")
+            if not art["activo"]:
+                raise HTTPException(400, f"{art['nombre']} esta desactivado; recarga la caja")
 
             # Las opciones se validan y se cobran SIEMPRE contra la base.
             # El precio que mande la pantalla no se usa para nada: si no,

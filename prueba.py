@@ -88,6 +88,12 @@ with ServidorTemporal() as s:
     m.check("articulo inexistente",
             s.pedir("/api/ventas", {"items": [{"articulo_id": 99999, "cantidad": 1}],
                                     "medio_pago": "efectivo"}).get("_codigo"), 400)
+    viejo = s.pedir("/api/articulos", {"nombre": "Ya no se vende", "precio": 100,
+                                       "controla_stock": False})
+    s.pedir(f"/api/articulos/{viejo['id']}", metodo="DELETE")
+    m.check("articulo desactivado",
+            s.pedir("/api/ventas", {"items": [{"articulo_id": viejo["id"], "cantidad": 1}],
+                                    "medio_pago": "efectivo"}).get("_codigo"), 400)
     m.check("cantidad cero",
             s.pedir("/api/ventas", {"items": [{"articulo_id": bebida["id"], "cantidad": 0}],
                                     "medio_pago": "efectivo"}).get("_codigo"), 422)
