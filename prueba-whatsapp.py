@@ -200,6 +200,12 @@ with ServidorTemporal() as s:
     m.check("toma el numero que sigue a 'pedido'", "No encuentro el pedido 99" in r["responder"], True)
     r = s.pedir("/api/wsp/entrante", {"telefono": "56900000003", "texto": "somos 3 y es el 98"})
     m.check("sin 'pedido', toma el ultimo numero", "No encuentro el pedido 98" in r["responder"], True)
+    r = s.pedir("/api/wsp/entrante", {"telefono": "56900000003",
+                                      "texto": "mi numero es 56912345678901234567890"})
+    m.check("un numero enorme no revienta: se toma como sin pedido",
+            "número de tu pedido" in (r.get("responder") or ""), True)
+    r = s.pedir("/api/wsp/entrante", {"telefono": "56900000003", "texto": "fono 56912345678, pedido 97"})
+    m.check("ignora el telefono y toma el pedido", "No encuentro el pedido 97" in r["responder"], True)
 
     print("\n=== 8. WhatsApp caido: reintenta y no traba nada ===")
     v4 = vender(C)

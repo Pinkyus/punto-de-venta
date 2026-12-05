@@ -292,11 +292,13 @@ def procesar_entrante(telefono, nombre, texto):
     try:
         # "Hola, somos 2, pedido 15" es el 15: el numero que sigue a "pedido",
         # o si no dice "pedido", el ultimo que escribio.
-        numeros = re.findall(r"\d+", texto or "")
+        # Mas de 9 digitos no es un pedido (es un RUT, un telefono...) y uno
+        # muy largo ni cabe en SQLite: se ignoran.
+        numeros = [n for n in re.findall(r"\d+", texto or "") if len(n) <= 9]
         if not numeros:
             return _texto(con, "texto_bienvenida")
         m = re.search(r"pedido\D*(\d+)", texto, re.IGNORECASE)
-        numero = int(m.group(1) if m else numeros[-1])
+        numero = int(m.group(1) if m and len(m.group(1)) <= 9 else numeros[-1])
         v = con.execute(
             "SELECT id, estado_pedido FROM ventas WHERE fecha = ? AND numero_pedido = ? "
             "AND estado != 'anulada' ORDER BY id DESC LIMIT 1", (db.hoy(), numero),
