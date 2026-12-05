@@ -39,10 +39,14 @@ const estado = {
 }
 let sock = null
 let apagando = false
+// Cada conectar() es una generacion; los eventos de un socket viejo se
+// ignoran, para que nunca queden dos sockets reconectando a la vez.
+let generacion = 0
 
 // ------------------------------------------------------------- conexion
 
 async function conectar() {
+  const mia = ++generacion
   fs.mkdirSync(SESION, { recursive: true })
   const { state, saveCreds } = await useMultiFileAuthState(SESION)
 
@@ -61,6 +65,7 @@ async function conectar() {
   sock.ev.on('creds.update', saveCreds)
 
   sock.ev.on('connection.update', (u) => {
+    if (mia !== generacion) return
     if (u.qr) {
       estado.qr = u.qr
       estado.conectado = false
@@ -224,6 +229,7 @@ const servidor = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/cerrar-sesion') {
       log('cerrando sesion a pedido del punto de venta')
+      generacion++     // el 'close' del logout ya no reconecta: lo hace esta ruta, una sola vez
       try { await sock?.logout() } catch {}
       fs.rmSync(SESION, { recursive: true, force: true })
       estado.conectado = false; estado.numero = null; estado.nombre = null
