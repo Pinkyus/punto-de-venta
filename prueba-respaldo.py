@@ -1,7 +1,7 @@
 """Prueba del respaldo: copia consistente, verificacion, rotacion y restauracion.
 
-No necesita el servidor corriendo. Trabaja sobre la base real, asi que
-conviene correrlo con la base vacia o en una copia.
+No necesita el servidor corriendo. Trabaja sobre una base temporal (POS_DB)
+que se borra al terminar: no toca la base real ni los respaldos de verdad.
 """
 
 import os
