@@ -293,10 +293,12 @@ def crear_opcion(grupo_id: int, o: OpcionEntrada):
             "INSERT INTO opciones (grupo_id, nombre, precio_extra, activa, orden, "
             "controla_stock, stock) VALUES (?,?,?,?,?,?,?)",
             (grupo_id, o.nombre.strip(), o.precio_extra, int(o.activa), o.orden,
-             int(o.controla_stock), o.stock if o.controla_stock else 0),
+             int(o.controla_stock), 0),
         )
+        # Nace en 0 y el stock inicial entra como movimiento: asi la suma de
+        # movimientos siempre cuadra con el stock.
         if o.controla_stock and o.stock:
-            db.registrar_movimiento_opcion(con, cur.lastrowid, 0, "inicial", "alta")
+            db.registrar_movimiento_opcion(con, cur.lastrowid, o.stock, "inicial", "alta")
         con.commit()
         return {"id": cur.lastrowid}
     finally:
@@ -364,11 +366,13 @@ def crear_articulo(a: ArticuloEntrada):
         cur = con.execute(
             "INSERT INTO articulos (codigo, nombre, precio, stock, controla_stock, "
             "requiere_preparacion, activo, creado_en) VALUES (?,?,?,?,?,?,1,?)",
-            (a.codigo or None, a.nombre.strip(), a.precio, a.stock or 0,
+            (a.codigo or None, a.nombre.strip(), a.precio, 0,
              int(a.controla_stock), int(a.requiere_preparacion), db.ahora()),
         )
-        if a.stock:
-            db.registrar_movimiento(con, cur.lastrowid, 0, "inicial", "alta")
+        # Nace en 0 y el stock inicial entra como movimiento: asi la suma de
+        # movimientos siempre cuadra con el stock.
+        if a.stock and a.controla_stock:
+            db.registrar_movimiento(con, cur.lastrowid, a.stock, "inicial", "alta")
         con.commit()
         return {"id": cur.lastrowid}
     except sqlite3.IntegrityError:

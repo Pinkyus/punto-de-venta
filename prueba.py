@@ -125,4 +125,16 @@ with ServidorTemporal() as s:
     arts = {a["nombre"]: a for a in s.pedir("/api/articulos")}
     m.check("stock cambiado a mano se aplica", arts["Bebida lata"]["stock"], 12)
 
+    print("\n=== 13. la suma de movimientos cuadra con el stock ===")
+    import os
+    import sqlite3
+    con = sqlite3.connect(os.path.join(s.carpeta, "pos.db"))
+    for nombre, stock, suma in con.execute(
+        "SELECT a.nombre, a.stock, COALESCE(SUM(mv.delta), 0) FROM articulos a "
+        "LEFT JOIN movimientos_stock mv ON mv.articulo_id = a.id AND mv.opcion_id IS NULL "
+        "WHERE a.controla_stock = 1 GROUP BY a.id"
+    ).fetchall():
+        m.check(f"{nombre}: movimientos = stock", suma, stock)
+    con.close()
+
 sys.exit(m.resumen())
