@@ -144,7 +144,31 @@ check("detecta la copia con menos ventas", inf4["ok"], False)
 afirmar("el error dice por que", "ventas" in (inf4.get("error") or ""), f"({inf4.get('error')})")
 check("se imprimio el fallo", len(impresos), 1)
 
-print("\n=== 3d. los celulares de clientes llegan enmascarados al respaldo ===")
+print("\n=== 3e. tres respaldos a la vez no se pisan ===")
+resultados = []
+adentro = {"ahora": 0, "max": 0}
+
+
+def _snapshot_lento(destino_tmp):    # cuenta cuantos respaldos copian a la vez
+    adentro["ahora"] += 1
+    adentro["max"] = max(adentro["max"], adentro["ahora"])
+    _snapshot_real(destino_tmp)
+    time.sleep(0.3)
+    adentro["ahora"] -= 1
+
+
+respaldo._snapshot = _snapshot_lento
+hilos = [threading.Thread(target=lambda: resultados.append(respaldo.hacer_respaldo(verboso=False)))
+         for _ in range(3)]
+for h in hilos:
+    h.start()
+for h in hilos:
+    h.join()
+respaldo._snapshot = _snapshot_real
+check("los tres ok", [r["ok"] for r in resultados], [True, True, True])
+check("de a uno, nunca dos a la vez", adentro["max"], 1)
+
+print("\n=== 3d.los celulares de clientes llegan enmascarados al respaldo ===")
 c = db.conectar()
 vid = c.execute("SELECT MIN(id) AS i FROM ventas").fetchone()["i"]
 c.execute("INSERT INTO avisos (venta_id, telefono, origen, creado_en) VALUES (?,?,?,?)",

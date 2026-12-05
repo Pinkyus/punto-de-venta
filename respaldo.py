@@ -23,6 +23,7 @@ import os
 import shutil
 import sqlite3
 import sys
+import threading
 import urllib.request
 from datetime import datetime
 
@@ -134,8 +135,18 @@ def _limpiar(carpeta):
     return borradas
 
 
+# El periodico, el boton "Respaldar ahora" y el del apagado pueden coincidir
+# en el mismo segundo: compartirian el mismo .tmp y uno borraria el del otro.
+_candado = threading.Lock()
+
+
 def hacer_respaldo(verboso=True):
     """Hace, verifica y distribuye una copia. Devuelve un informe."""
+    with _candado:
+        return _hacer_respaldo(verboso)
+
+
+def _hacer_respaldo(verboso):
     if not os.path.exists(db.RUTA_DB):
         informe = {"ok": False, "error": "No existe la base todavia", "destinos": []}
         if verboso:
