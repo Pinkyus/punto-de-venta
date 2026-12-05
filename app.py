@@ -1129,6 +1129,9 @@ def borrar_movimiento(mov_id: int):
 def cerrar_turno(c: CierreTurno):
     con = db.conectar()
     try:
+        # Tomada la base desde ya: una venta que entrara entre calcular lo
+        # esperado y cerrar quedaria en un turno cerrado sin estar en su cuadre.
+        con.execute("BEGIN IMMEDIATE")
         t = _turno_abierto(con)
         if not t:
             raise HTTPException(400, "No hay turno abierto")
