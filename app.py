@@ -550,6 +550,7 @@ def crear_venta(v: VentaEntrada):
                 "cantidad": linea.cantidad,
                 "subtotal": subtotal,
                 "requiere_preparacion": art["requiere_preparacion"],
+                "controla_stock": art["controla_stock"],
                 "opciones": elegidas,
             })
 
@@ -597,8 +598,11 @@ def crear_venta(v: VentaEntrada):
                 if o["controla_stock"]:
                     db.registrar_movimiento_opcion(con, o["opcion_id"], -l["cantidad"],
                                                    "venta", f"venta:{venta_id}")
-            db.registrar_movimiento(con, l["articulo_id"], -l["cantidad"],
-                                    "venta", f"venta:{venta_id}")
+            # Solo si de verdad cuenta stock: asi el movimiento 'venta' dice
+            # que se desconto, y la anulacion sabe que devolver.
+            if l["controla_stock"]:
+                db.registrar_movimiento(con, l["articulo_id"], -l["cantidad"],
+                                        "venta", f"venta:{venta_id}")
 
         con.commit()
         return {
@@ -648,6 +652,17 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
         )
         anulacion_id = cur.lastrowid
 
+        # Se devuelve solo lo que la venta desconto de verdad (su movimiento
+        # 'venta'): una opcion o un articulo que empezo a contar stock despues
+        # no debe ganar unidades que nunca salieron.
+        ref = f"venta:{venta_id}"
+
+        def desconto(articulo_id, opcion_id):
+            return con.execute(
+                "SELECT 1 FROM movimientos_stock WHERE motivo = 'venta' AND referencia = ? "
+                "AND articulo_id = ? AND opcion_id IS ?", (ref, articulo_id, opcion_id),
+            ).fetchone() is not None
+
         for it in items:
             cur_item = con.execute(
                 "INSERT INTO venta_items (venta_id, articulo_id, nombre, precio_unitario, "
@@ -670,11 +685,11 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
                 )
                 # La bebida vuelve al estante (si la opcion aun existe y
                 # sigue contando stock; si no, el UPDATE no hace nada).
-                if o["opcion_id"] is not None:
+                if o["opcion_id"] is not None and desconto(it["articulo_id"], o["opcion_id"]):
                     db.registrar_movimiento_opcion(con, o["opcion_id"], it["cantidad"],
-                                                   "anulacion", f"venta:{venta_id}")
-            db.registrar_movimiento(con, it["articulo_id"], it["cantidad"],
-                                    "anulacion", f"venta:{venta_id}")
+                                                   "anulacion", ref)
+            if desconto(it["articulo_id"], None):
+                db.registrar_movimiento(con, it["articulo_id"], it["cantidad"], "anulacion", ref)
 
         con.execute("UPDATE ventas SET estado = 'anulada' WHERE id = ?", (venta_id,))
         con.commit()
