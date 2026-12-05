@@ -196,6 +196,10 @@ with ServidorTemporal() as s:
     m.check("y queda como respondido, sin envio aparte", a[0]["estado"] if a else None, "respondido")
     m.check("no salio nada por la cola para ese numero", len(enviados_a("56900000002")), 0)
     m.check("entrante solo desde este equipo (es local): responde", "_codigo" in r, False)
+    r = s.pedir("/api/wsp/entrante", {"telefono": "56900000003", "texto": "Hola, somos 3, pedido 99"})
+    m.check("toma el numero que sigue a 'pedido'", "No encuentro el pedido 99" in r["responder"], True)
+    r = s.pedir("/api/wsp/entrante", {"telefono": "56900000003", "texto": "somos 3 y es el 98"})
+    m.check("sin 'pedido', toma el ultimo numero", "No encuentro el pedido 98" in r["responder"], True)
 
     print("\n=== 8. WhatsApp caido: reintenta y no traba nada ===")
     v4 = vender(C)

@@ -290,10 +290,13 @@ def procesar_entrante(telefono, nombre, texto):
         return None
     con = db.conectar()
     try:
-        m = re.search(r"\d+", texto or "")
-        if not m:
+        # "Hola, somos 2, pedido 15" es el 15: el numero que sigue a "pedido",
+        # o si no dice "pedido", el ultimo que escribio.
+        numeros = re.findall(r"\d+", texto or "")
+        if not numeros:
             return _texto(con, "texto_bienvenida")
-        numero = int(m.group())
+        m = re.search(r"pedido\D*(\d+)", texto, re.IGNORECASE)
+        numero = int(m.group(1) if m else numeros[-1])
         v = con.execute(
             "SELECT id, estado_pedido FROM ventas WHERE fecha = ? AND numero_pedido = ? "
             "AND estado != 'anulada' ORDER BY id DESC LIMIT 1", (db.hoy(), numero),
