@@ -376,10 +376,32 @@ def mudar_si_hace_falta():
     return RUTA_DB
 
 
+def _migraciones_pendientes(con):
+    """True si la base ya existia y le falta algo que migrar() va a cambiar."""
+    tablas = {f["name"] for f in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "caja_dia" in tablas:
+        return True
+    for tabla, columna, _ in COLUMNAS_NUEVAS:
+        if tabla in tablas and columna not in {
+                f["name"] for f in con.execute(f"PRAGMA table_info({tabla})")}:
+            return True
+    return False
+
+
 def iniciar():
     mudada = mudar_si_hace_falta()
     con = conectar()
     try:
+        # Antes de cambiar la estructura de una base en uso, una copia tal
+        # como estaba: si la migracion sale mal, se vuelve a esta.
+        if _migraciones_pendientes(con):
+            copia = RUTA_DB + datetime.now().strftime(".pre-migracion-%Y%m%d-%H%M%S")
+            destino = sqlite3.connect(copia)
+            try:
+                con.backup(destino)
+            finally:
+                destino.close()
+            print(f"[base] copia antes de migrar: {copia}")
         con.executescript(ESQUEMA)
         migrar(con)
         con.executescript(INDICES)

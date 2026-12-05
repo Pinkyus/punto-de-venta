@@ -94,8 +94,16 @@ try:
 except Exception as e:
     afirmar("iniciar() no revienta", False, f"-> {type(e).__name__}: {e}")
 
+copias = [f for f in os.listdir(db.CARPETA_DATOS) if ".pre-migracion-" in f]
+afirmar("dejo una copia antes de migrar", len(copias) == 1, f"({copias})")
+if copias:
+    c = sqlite3.connect(os.path.join(db.CARPETA_DATOS, copias[0]))
+    tablas_copia = {f[0] for f in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    afirmar("la copia es la base vieja, sin migrar", "caja_dia" in tablas_copia and "turnos" not in tablas_copia)
+    c.close()
+
 con = db.conectar()
-cols_grupos = {f["name"] for f in con.execute("PRAGMA table_info(grupos_opcion)")}
+cols_grupos ={f["name"] for f in con.execute("PRAGMA table_info(grupos_opcion)")}
 cols_vio = {f["name"] for f in con.execute("PRAGMA table_info(venta_item_opciones)")}
 cols_ventas = {f["name"] for f in con.execute("PRAGMA table_info(ventas)")}
 indices = {f["name"] for f in con.execute("PRAGMA index_list(grupos_opcion)")}
@@ -140,6 +148,8 @@ try:
     afirmar("iniciar() es idempotente", True)
 except Exception as e:
     afirmar("iniciar() es idempotente", False, f"-> {e}")
+afirmar("sin nada que migrar, no hace otra copia",
+        len([f for f in os.listdir(db.CARPETA_DATOS) if ".pre-migracion-" in f]) == 1)
 
 print("\n=== limpieza ===")
 shutil.rmtree(_TMP, ignore_errors=True)
