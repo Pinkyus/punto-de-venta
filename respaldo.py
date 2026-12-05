@@ -23,6 +23,7 @@ import os
 import shutil
 import sqlite3
 import sys
+import urllib.request
 from datetime import datetime
 
 import db
@@ -221,19 +222,35 @@ def ultimo():
     return mejor
 
 
+def _servidor_vivo():
+    puerto = os.environ.get("POS_PUERTO", 8000)
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{puerto}/api/salud", timeout=2):
+            return True
+    except Exception:
+        return False
+
+
 def restaurar(ruta_copia):
     """Reemplaza la base actual por una copia, guardando antes la que habia."""
     if not os.path.isfile(ruta_copia):
         raise FileNotFoundError(ruta_copia)
 
+    # Con el servidor vivo, pisar la base bajo sus pies puede corromperla.
+    if _servidor_vivo():
+        raise RuntimeError("El punto de venta esta corriendo. Cierralo primero "
+                           "(icono junto al reloj > Salir) y vuelve a restaurar.")
+
     estado = _resumen(ruta_copia)
     if estado["integridad"] != "ok":
         raise RuntimeError(f"Esa copia esta corrupta: {estado['integridad']}")
 
-    # Nunca se pisa la base actual sin dejarla a un lado primero
+    # Nunca se pisa la base actual sin dejarla a un lado primero. Con la API
+    # de respaldo, no copy2: tras una caida las ultimas ventas pueden estar
+    # solo en el -wal, que se borra mas abajo.
     if os.path.exists(db.RUTA_DB):
         aparte = db.RUTA_DB + datetime.now().strftime(".antes-de-restaurar-%Y%m%d-%H%M%S")
-        shutil.copy2(db.RUTA_DB, aparte)
+        _snapshot(aparte)
         print(f"La base que habia quedo guardada en:\n   {aparte}")
 
     for sufijo in ("-wal", "-shm"):

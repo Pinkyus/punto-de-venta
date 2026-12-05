@@ -6,15 +6,23 @@ conviene correrlo con la base vacia o en una copia.
 
 import os
 import shutil
+import socket
 import sqlite3
 import tempfile
+import threading
 import time
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 # Base temporal ANTES de importar db, para no tocar nunca la real ni los
 # respaldos de verdad. respaldo.destinos() tambien se limita a lo temporal.
 _TMP = tempfile.mkdtemp(prefix="pos-prueba-respaldo-")
 os.environ["POS_DB"] = os.path.join(_TMP, "pos.db")
+# restaurar() se niega si hay un servidor en POS_PUERTO: un puerto libre, para
+# que la caja de verdad (si esta abierta en este PC) no influya en la prueba.
+with socket.socket() as _s:
+    _s.bind(("127.0.0.1", 0))
+    os.environ["POS_PUERTO"] = str(_s.getsockname()[1])
 
 import db
 import respaldo
@@ -138,6 +146,65 @@ con.close()
 
 sobrantes = [f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f]
 afirmar("guardo la base anterior antes de pisarla", len(sobrantes) >= 1)
+
+print("\n=== 7b. la base apartada incluye lo que solo estaba en el -wal ===")
+# Se simula una caida: una venta confirmada que solo vive en el -wal (sin
+# volcar a pos.db) y el proceso muerto sin cerrar ordenado.
+time.sleep(1.1)                      # otro nombre para la copia "antes-de-restaurar"
+con = db.conectar()
+con.execute("PRAGMA wal_autocheckpoint = 0")
+con.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, medio_pago, estado) "
+            "VALUES (?,?,840,160,1000,'efectivo','completada')", (db.hoy(), db.ahora()))
+con.commit()
+caida = os.path.join(_TMP, "caida")
+os.makedirs(caida)
+for suf in ("", "-wal"):
+    shutil.copy2(db.RUTA_DB + suf, os.path.join(caida, "pos.db" + suf))
+con.close()
+for suf in ("", "-wal"):
+    shutil.copy2(os.path.join(caida, "pos.db" + suf), db.RUTA_DB + suf)
+afirmar("hay un -wal con datos", os.path.getsize(db.RUTA_DB + "-wal") > 0)
+antes = set(f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f)
+respaldo.restaurar(ruta)
+nuevo = [f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f and f not in antes]
+check("se aparto la base", len(nuevo), 1)
+if nuevo:
+    c = sqlite3.connect(os.path.join(db.CARPETA_DATOS, nuevo[0]))
+    check("la apartada trae la venta del -wal",
+          c.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 4)
+    c.close()
+
+print("\n=== 7c. no restaura con el servidor corriendo ===")
+
+
+class _Salud(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"ok": true}')
+
+    def log_message(self, *a):
+        pass
+
+
+falso = HTTPServer(("127.0.0.1", int(os.environ["POS_PUERTO"])), _Salud)
+threading.Thread(target=falso.serve_forever, daemon=True).start()
+con = db.conectar()
+con.execute("INSERT INTO ventas (fecha, creada_en, neto, iva, total, medio_pago, estado) "
+            "VALUES (?,?,840,160,1000,'efectivo','completada')", (db.hoy(), db.ahora()))
+con.commit()
+con.close()
+try:
+    respaldo.restaurar(ruta)
+    afirmar("se niega con el servidor vivo", False)
+except RuntimeError as e:
+    afirmar("se niega con el servidor vivo", True, f"({e})")
+con = db.conectar()
+check("la base quedo intacta", con.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 4)
+con.close()
+falso.shutdown()
+falso.server_close()
 
 print("\n=== 8. no restaura un archivo corrupto ===")
 malo = os.path.join(db.CARPETA_DATOS, "corrupto.db")
