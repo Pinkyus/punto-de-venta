@@ -284,7 +284,14 @@ def restaurar(ruta_copia):
     # solo en el -wal, que se borra mas abajo.
     if os.path.exists(db.RUTA_DB):
         aparte = db.RUTA_DB + datetime.now().strftime(".antes-de-restaurar-%Y%m%d-%H%M%S")
-        _snapshot(aparte)
+        try:
+            _snapshot(aparte)
+        except sqlite3.Error:
+            # Base danada: justo cuando mas se necesita restaurar. Se apartan
+            # los archivos tal cual, y la restauracion sigue.
+            for sufijo in ("", "-wal", "-shm"):
+                if os.path.exists(db.RUTA_DB + sufijo):
+                    shutil.copy2(db.RUTA_DB + sufijo, aparte + sufijo)
         print(f"La base que habia quedo guardada en:\n   {aparte}")
 
     for sufijo in ("-wal", "-shm"):

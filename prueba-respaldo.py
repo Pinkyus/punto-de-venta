@@ -265,6 +265,26 @@ if nuevo:
           c.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 4)
     c.close()
 
+print("\n=== 7d. con la base actual danada, igual se restaura ===")
+time.sleep(1.1)                      # otro nombre para la copia "antes-de-restaurar"
+for suf in ("-wal", "-shm"):
+    if os.path.exists(db.RUTA_DB + suf):
+        os.remove(db.RUTA_DB + suf)
+with open(db.RUTA_DB, "wb") as f:
+    f.write(b"basura que no es una base" * 200)
+antes = set(f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f)
+try:
+    respaldo.restaurar(ruta)
+    afirmar("restaura sobre una base danada", True)
+except Exception as e:
+    afirmar("restaura sobre una base danada", False, f"-> {type(e).__name__}: {e}")
+c = db.conectar()
+check("la base quedo como la copia", c.execute("SELECT COUNT(*) FROM ventas").fetchone()[0], 3)
+c.close()
+nuevo = [f for f in os.listdir(db.CARPETA_DATOS) if ".antes-de-restaurar-" in f and f not in antes]
+afirmar("aparto los bytes danados tal cual", len(nuevo) == 1 and
+        open(os.path.join(db.CARPETA_DATOS, nuevo[0]), "rb").read().startswith(b"basura"))
+
 print("\n=== 7c. no restaura con el servidor corriendo ===")
 
 
