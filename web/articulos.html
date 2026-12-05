@@ -234,6 +234,9 @@ async function guardar() {
   const datos = leerForm();
   if (!datos) return;
   const id = $("id").value;
+  // Al editar, el stock va solo si se cambio a mano: el que se cargo en el
+  // formulario puede ser de antes de unas ventas, y mandarlo las desharia.
+  if (id && $("stock").value === $("stock").dataset.cargado) delete datos.stock;
   const r = await fetch(id ? `/api/articulos/${id}` : "/api/articulos", {
     method: id ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
@@ -254,6 +257,7 @@ function editar(id) {
   $("nombre").value = a.nombre;
   $("precio").value = a.precio;
   $("stock").value = a.stock;
+  $("stock").dataset.cargado = $("stock").value;
   $("controla_stock").checked = !!a.controla_stock;
   $("requiere_preparacion").checked = !!a.requiere_preparacion;
   $("titulo-form").textContent = "Editando: " + a.nombre;

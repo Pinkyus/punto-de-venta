@@ -93,7 +93,9 @@ class ArticuloEntrada(BaseModel):
     codigo: Optional[str] = None
     nombre: str = Field(min_length=1)
     precio: int = Field(ge=0)
-    stock: int = 0
+    # Al editar, None = no tocar el stock: el formulario pudo cargarse antes
+    # de unas ventas y su numero viejo las desharia.
+    stock: Optional[int] = None
     controla_stock: bool = True
     requiere_preparacion: bool = False
 
@@ -355,7 +357,7 @@ def crear_articulo(a: ArticuloEntrada):
         cur = con.execute(
             "INSERT INTO articulos (codigo, nombre, precio, stock, controla_stock, "
             "requiere_preparacion, activo, creado_en) VALUES (?,?,?,?,?,?,1,?)",
-            (a.codigo or None, a.nombre.strip(), a.precio, a.stock,
+            (a.codigo or None, a.nombre.strip(), a.precio, a.stock or 0,
              int(a.controla_stock), int(a.requiere_preparacion), db.ahora()),
         )
         if a.stock:
@@ -380,7 +382,7 @@ def editar_articulo(articulo_id: int, a: ArticuloEntrada):
 
         # El stock no se pisa a mano: se ajusta con un movimiento, para que
         # quede rastro de por que cambio.
-        diferencia = a.stock - actual["stock"]
+        diferencia = 0 if a.stock is None else a.stock - actual["stock"]
 
         con.execute(
             "UPDATE articulos SET codigo=?, nombre=?, precio=?, controla_stock=?, "

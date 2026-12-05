@@ -108,4 +108,21 @@ with ServidorTemporal() as s:
     m.check("neto+iva == total", vr["neto"] + vr["iva"], vr["total"])
     m.check("total", vr["total"], 3999)
 
+    print("\n=== 12. editar sin tocar el stock no deshace ventas ===")
+    # Bebida quedo en 8. Se vende 1 mas (7) y se edita el precio desde un
+    # formulario que no manda stock: debe seguir en 7, no volver a 8.
+    s.pedir("/api/ventas", {"items": [{"articulo_id": bebida["id"], "cantidad": 1}],
+                            "medio_pago": "debito"})
+    s.pedir(f"/api/articulos/{bebida['id']}",
+            {"nombre": "Bebida lata", "precio": 1600,
+             "controla_stock": True, "requiere_preparacion": False}, metodo="PUT")
+    arts = {a["nombre"]: a for a in s.pedir("/api/articulos")}
+    m.check("stock intacto al editar sin stock", arts["Bebida lata"]["stock"], 7)
+    m.check("precio editado", arts["Bebida lata"]["precio"], 1600)
+    s.pedir(f"/api/articulos/{bebida['id']}",
+            {"nombre": "Bebida lata", "precio": 1600, "stock": 12,
+             "controla_stock": True, "requiere_preparacion": False}, metodo="PUT")
+    arts = {a["nombre"]: a for a in s.pedir("/api/articulos")}
+    m.check("stock cambiado a mano se aplica", arts["Bebida lata"]["stock"], 12)
+
 sys.exit(m.resumen())
