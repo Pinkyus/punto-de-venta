@@ -39,15 +39,30 @@ const estado = {
 }
 let sock = null
 let apagando = false
+// Cada conectar() es una generacion; los eventos de un socket viejo se
+// ignoran, para que nunca queden dos sockets reconectando a la vez.
+let generacion = 0
+let reconexion = null     // el unico timer de reconexion pendiente
+
+function reconectar(ms) {
+  clearTimeout(reconexion)
+  reconexion = setTimeout(conectar, ms)
+}
 
 // ------------------------------------------------------------- conexion
 
 async function conectar() {
+  const mia = ++generacion
+  clearTimeout(reconexion)
   fs.mkdirSync(SESION, { recursive: true })
   const { state, saveCreds } = await useMultiFileAuthState(SESION)
+  // Si mientras esperabamos empezo otra conexion, esta se retira. Aun no creo
+  // su socket, asi que no hay nada que cerrar (sock es el de la otra).
+  if (mia !== generacion) return
 
   let version
   try { ({ version } = await fetchLatestBaileysVersion()) } catch { version = undefined }
+  if (mia !== generacion) return
 
   sock = makeWASocket({
     version, logger,
@@ -61,6 +76,7 @@ async function conectar() {
   sock.ev.on('creds.update', saveCreds)
 
   sock.ev.on('connection.update', (u) => {
+    if (mia !== generacion) return
     if (u.qr) {
       estado.qr = u.qr
       estado.conectado = false
@@ -86,7 +102,7 @@ async function conectar() {
         log('sesion cerrada desde el celular: hay que vincular de nuevo')
         estado.ultimoError = 'Sesion cerrada desde el celular'
         fs.rmSync(SESION, { recursive: true, force: true })
-        setTimeout(conectar, 1000)
+        reconectar(1000)
         return
       }
       estado.intentos += 1
@@ -94,7 +110,7 @@ async function conectar() {
         ? 500 : Math.min(2000 * 2 ** Math.min(estado.intentos, 5), 60000)
       estado.ultimoError = `Desconectado (${motivo}); reintento en ${Math.round(espera / 1000)} s`
       log(`conexion cerrada (${motivo}); reintento en ${Math.round(espera / 1000)} s`)
-      setTimeout(conectar, espera)
+      reconectar(espera)
     }
   })
 
@@ -138,7 +154,8 @@ async function entrante(m) {
   if (!telefono) { log('mensaje sin numero identificable; se ignora'); return }
   const texto = textoDe(m).trim()
   estado.recibidos += 1
-  log(`de +${telefono}: ${texto || '(sin texto)'}`)
+  // El registro no guarda el numero entero ni lo que escribio el cliente
+  log(`mensaje de ...${telefono.slice(-4)}`)
 
   try { await sock.readMessages([key]) } catch {}
 
@@ -178,7 +195,7 @@ async function enviar(telefono, texto) {
   const [info] = await sock.onWhatsApp(digitos)
   if (!info?.exists) throw Object.assign(new Error('Ese numero no tiene WhatsApp'), { codigo: 404 })
   const r = await enviarA(info.jid, texto)
-  log(`a +${digitos}: ${texto}`)
+  log(`mensaje a ...${digitos.slice(-4)}`)
   return r?.key?.id || null
 }
 
@@ -223,10 +240,12 @@ const servidor = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/cerrar-sesion') {
       log('cerrando sesion a pedido del punto de venta')
-      try { await sock?.logout() } catch {}
+      generacion++     // el 'close' del logout ya no reconecta: lo hace esta ruta, una sola vez
+      clearTimeout(reconexion)
+      try { await sock?.logout() } catch { try { sock?.end(undefined) } catch {} }
       fs.rmSync(SESION, { recursive: true, force: true })
       estado.conectado = false; estado.numero = null; estado.nombre = null
-      setTimeout(conectar, 500)
+      reconectar(500)
       return json(res, 200, { ok: true })
     }
     if (req.method === 'POST' && req.url === '/apagar') {

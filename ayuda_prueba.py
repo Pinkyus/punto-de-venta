@@ -37,13 +37,21 @@ class ServidorTemporal:
         puerto = _puerto_libre()
         self.base = f"http://127.0.0.1:{puerto}"
 
-        entorno = dict(os.environ)
-        entorno["POS_DB"] = os.path.join(self.carpeta, "pos.db")
-        entorno["POS_PUERTO"] = str(puerto)
+        self.entorno = dict(os.environ)
+        self.entorno["POS_DB"] = os.path.join(self.carpeta, "pos.db")
+        self.entorno["POS_PUERTO"] = str(puerto)
+        return self._lanzar()
 
+    def reiniciar(self, **extra):
+        """Apaga y vuelve a levantar el servidor sobre la misma base (con mas variables)."""
+        self._apagar()
+        self.entorno.update(extra)
+        return self._lanzar()
+
+    def _lanzar(self):
         self.proceso = subprocess.Popen(
             [sys.executable, os.path.join(RAIZ, "app.py")],
-            cwd=RAIZ, env=entorno,
+            cwd=RAIZ, env=self.entorno,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
@@ -57,13 +65,16 @@ class ServidorTemporal:
                 time.sleep(0.25)
         raise RuntimeError("El servidor de pruebas no respondio a tiempo")
 
-    def __exit__(self, *_):
+    def _apagar(self):
         if self.proceso:
             self.proceso.terminate()
             try:
                 self.proceso.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self.proceso.kill()
+
+    def __exit__(self, *_):
+        self._apagar()
         if self.carpeta and os.path.isdir(self.carpeta):
             shutil.rmtree(self.carpeta, ignore_errors=True)
         return False

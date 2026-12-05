@@ -187,8 +187,8 @@ with ServidorTemporal() as s:
     m.check("cobra 2 x 1500", v2["total"], 3000)
     m.check("descuenta 2", opc(coca)["stock"], 3)
 
-    s.pedir("/api/ventas", {"items": [{"articulo_id": beb, "cantidad": 1, "opciones": [agua]}],
-                            "medio_pago": "efectivo"})
+    v_agua = s.pedir("/api/ventas", {"items": [{"articulo_id": beb, "cantidad": 1, "opciones": [agua]}],
+                                     "medio_pago": "efectivo"})
     m.check("vender agua no toca la coca", opc(coca)["stock"], 3)
     m.check("ni deja stock raro en el agua", opc(agua)["stock"], 0)
 
@@ -204,6 +204,21 @@ with ServidorTemporal() as s:
     s.pedir(f"/api/opciones/{agua}", {"nombre": "Agua", "precio_extra": 1000,
                                       "controla_stock": True, "stock": 9}, metodo="PUT")
     m.check("agua ahora cuenta y tiene 9", (opc(agua)["controla_stock"], opc(agua)["stock"]), (1, 9))
+
+    print("\n=== 14b. anular solo devuelve lo que la venta desconto ===")
+    # El agua se vendio cuando no contaba stock: anular esa venta no le suma.
+    s.pedir(f"/api/ventas/{v_agua['id']}/anular", metodo="POST")
+    m.check("el agua sigue en 9", opc(agua)["stock"], 9)
+    # Lo mismo con un articulo que empezo a contar stock despues de venderse
+    pan = s.pedir("/api/articulos", {"nombre": "Pan", "precio": 500,
+                                     "controla_stock": False, "requiere_preparacion": False})["id"]
+    vp = s.pedir("/api/ventas", {"items": [{"articulo_id": pan, "cantidad": 2}],
+                                 "medio_pago": "efectivo"})
+    s.pedir(f"/api/articulos/{pan}", {"nombre": "Pan", "precio": 500, "stock": 4,
+                                      "controla_stock": True, "requiere_preparacion": False},
+            metodo="PUT")
+    s.pedir(f"/api/ventas/{vp['id']}/anular", metodo="POST")
+    m.check("el pan sigue en 4", next(a for a in s.pedir("/api/articulos") if a["id"] == pan)["stock"], 4)
 
     print("\n=== 15. borrar una opcion con ventas y stock no rompe nada ===")
     m.check("borrada", s.pedir(f"/api/opciones/{coca}", metodo="DELETE").get("ok"), True)

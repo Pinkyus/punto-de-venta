@@ -204,6 +204,11 @@ const $ = id => document.getElementById(id);
 let ultimoNumero = null;
 let ajustesCargados = false;
 
+function escapar(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
 function hora(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -280,7 +285,7 @@ async function cargarAvisos() {
       <td>${a.telefono}</td>
       <td class="tenue">${a.origen === "caja" ? "lo anotó la caja" : "escribió el cliente"}</td>
       <td><span class="pill ${a.estado}">${nombre[a.estado] || a.estado}</span>
-          ${a.error ? `<span class="err">${a.error}${a.intentos > 1 ? ` (${a.intentos} intentos)` : ""}</span>` : ""}</td>
+          ${a.error ? `<span class="err">${escapar(a.error)}${a.intentos > 1 ? ` (${a.intentos} intentos)` : ""}</span>` : ""}</td>
       <td class="tenue">${hora(a.enviado_en || a.creado_en)}</td>
     </tr>`).join("")}
   </table>`;

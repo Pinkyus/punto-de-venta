@@ -88,6 +88,12 @@ with ServidorTemporal() as s:
     m.check("articulo inexistente",
             s.pedir("/api/ventas", {"items": [{"articulo_id": 99999, "cantidad": 1}],
                                     "medio_pago": "efectivo"}).get("_codigo"), 400)
+    viejo = s.pedir("/api/articulos", {"nombre": "Ya no se vende", "precio": 100,
+                                       "controla_stock": False})
+    s.pedir(f"/api/articulos/{viejo['id']}", metodo="DELETE")
+    m.check("articulo desactivado",
+            s.pedir("/api/ventas", {"items": [{"articulo_id": viejo["id"], "cantidad": 1}],
+                                    "medio_pago": "efectivo"}).get("_codigo"), 400)
     m.check("cantidad cero",
             s.pedir("/api/ventas", {"items": [{"articulo_id": bebida["id"], "cantidad": 0}],
                                     "medio_pago": "efectivo"}).get("_codigo"), 422)
@@ -107,5 +113,34 @@ with ServidorTemporal() as s:
                                  "medio_pago": "debito"})
     m.check("neto+iva == total", vr["neto"] + vr["iva"], vr["total"])
     m.check("total", vr["total"], 3999)
+
+    print("\n=== 12. editar sin tocar el stock no deshace ventas ===")
+    # Bebida quedo en 8. Se vende 1 mas (7) y se edita el precio desde un
+    # formulario que no manda stock: debe seguir en 7, no volver a 8.
+    s.pedir("/api/ventas", {"items": [{"articulo_id": bebida["id"], "cantidad": 1}],
+                            "medio_pago": "debito"})
+    s.pedir(f"/api/articulos/{bebida['id']}",
+            {"nombre": "Bebida lata", "precio": 1600,
+             "controla_stock": True, "requiere_preparacion": False}, metodo="PUT")
+    arts = {a["nombre"]: a for a in s.pedir("/api/articulos")}
+    m.check("stock intacto al editar sin stock", arts["Bebida lata"]["stock"], 7)
+    m.check("precio editado", arts["Bebida lata"]["precio"], 1600)
+    s.pedir(f"/api/articulos/{bebida['id']}",
+            {"nombre": "Bebida lata", "precio": 1600, "stock": 12,
+             "controla_stock": True, "requiere_preparacion": False}, metodo="PUT")
+    arts = {a["nombre"]: a for a in s.pedir("/api/articulos")}
+    m.check("stock cambiado a mano se aplica", arts["Bebida lata"]["stock"], 12)
+
+    print("\n=== 13. la suma de movimientos cuadra con el stock ===")
+    import os
+    import sqlite3
+    con = sqlite3.connect(os.path.join(s.carpeta, "pos.db"))
+    for nombre, stock, suma in con.execute(
+        "SELECT a.nombre, a.stock, COALESCE(SUM(mv.delta), 0) FROM articulos a "
+        "LEFT JOIN movimientos_stock mv ON mv.articulo_id = a.id AND mv.opcion_id IS NULL "
+        "WHERE a.controla_stock = 1 GROUP BY a.id"
+    ).fetchall():
+        m.check(f"{nombre}: movimientos = stock", suma, stock)
+    con.close()
 
 sys.exit(m.resumen())

@@ -50,6 +50,13 @@ def arrancar():
         print(f"[base] Mudada fuera de OneDrive a: {mudada}")
     print(f"[base] {db.RUTA_DB}")
 
+    # Los telefonos viejos se enmascaran aunque WhatsApp este apagado: si no,
+    # con POS_WSP=0 quedarian enteros para siempre (el hilo de avisos no corre).
+    try:
+        wsp.limpiar_viejos()
+    except Exception as e:
+        print(f"[whatsapp] no se pudieron enmascarar los avisos viejos: {e}")
+
     # Uno al abrir: si el dia anterior termino mal, esto lo captura.
     try:
         _ultimo_respaldo["informe"] = respaldo.hacer_respaldo(verboso=True)
@@ -93,7 +100,9 @@ class ArticuloEntrada(BaseModel):
     codigo: Optional[str] = None
     nombre: str = Field(min_length=1)
     precio: int = Field(ge=0)
-    stock: int = 0
+    # Al editar, None = no tocar el stock: el formulario pudo cargarse antes
+    # de unas ventas y su numero viejo las desharia.
+    stock: Optional[int] = None
     controla_stock: bool = True
     requiere_preparacion: bool = False
 
@@ -284,10 +293,12 @@ def crear_opcion(grupo_id: int, o: OpcionEntrada):
             "INSERT INTO opciones (grupo_id, nombre, precio_extra, activa, orden, "
             "controla_stock, stock) VALUES (?,?,?,?,?,?,?)",
             (grupo_id, o.nombre.strip(), o.precio_extra, int(o.activa), o.orden,
-             int(o.controla_stock), o.stock if o.controla_stock else 0),
+             int(o.controla_stock), 0),
         )
+        # Nace en 0 y el stock inicial entra como movimiento: asi la suma de
+        # movimientos siempre cuadra con el stock.
         if o.controla_stock and o.stock:
-            db.registrar_movimiento_opcion(con, cur.lastrowid, 0, "inicial", "alta")
+            db.registrar_movimiento_opcion(con, cur.lastrowid, o.stock, "inicial", "alta")
         con.commit()
         return {"id": cur.lastrowid}
     finally:
@@ -355,11 +366,13 @@ def crear_articulo(a: ArticuloEntrada):
         cur = con.execute(
             "INSERT INTO articulos (codigo, nombre, precio, stock, controla_stock, "
             "requiere_preparacion, activo, creado_en) VALUES (?,?,?,?,?,?,1,?)",
-            (a.codigo or None, a.nombre.strip(), a.precio, a.stock,
+            (a.codigo or None, a.nombre.strip(), a.precio, 0,
              int(a.controla_stock), int(a.requiere_preparacion), db.ahora()),
         )
-        if a.stock:
-            db.registrar_movimiento(con, cur.lastrowid, 0, "inicial", "alta")
+        # Nace en 0 y el stock inicial entra como movimiento: asi la suma de
+        # movimientos siempre cuadra con el stock.
+        if a.stock and a.controla_stock:
+            db.registrar_movimiento(con, cur.lastrowid, a.stock, "inicial", "alta")
         con.commit()
         return {"id": cur.lastrowid}
     except sqlite3.IntegrityError:
@@ -380,7 +393,7 @@ def editar_articulo(articulo_id: int, a: ArticuloEntrada):
 
         # El stock no se pisa a mano: se ajusta con un movimiento, para que
         # quede rastro de por que cambio.
-        diferencia = a.stock - actual["stock"]
+        diferencia = 0 if a.stock is None else a.stock - actual["stock"]
 
         con.execute(
             "UPDATE articulos SET codigo=?, nombre=?, precio=?, controla_stock=?, "
@@ -521,6 +534,8 @@ def crear_venta(v: VentaEntrada):
             ).fetchone()
             if not art:
                 raise HTTPException(400, f"Articulo {linea.articulo_id} no existe")
+            if not art["activo"]:
+                raise HTTPException(400, f"{art['nombre']} esta desactivado; recarga la caja")
 
             # Las opciones se validan y se cobran SIEMPRE contra la base.
             # El precio que mande la pantalla no se usa para nada: si no,
@@ -541,6 +556,7 @@ def crear_venta(v: VentaEntrada):
                 "cantidad": linea.cantidad,
                 "subtotal": subtotal,
                 "requiere_preparacion": art["requiere_preparacion"],
+                "controla_stock": art["controla_stock"],
                 "opciones": elegidas,
             })
 
@@ -588,8 +604,11 @@ def crear_venta(v: VentaEntrada):
                 if o["controla_stock"]:
                     db.registrar_movimiento_opcion(con, o["opcion_id"], -l["cantidad"],
                                                    "venta", f"venta:{venta_id}")
-            db.registrar_movimiento(con, l["articulo_id"], -l["cantidad"],
-                                    "venta", f"venta:{venta_id}")
+            # Solo si de verdad cuenta stock: asi el movimiento 'venta' dice
+            # que se desconto, y la anulacion sabe que devolver.
+            if l["controla_stock"]:
+                db.registrar_movimiento(con, l["articulo_id"], -l["cantidad"],
+                                        "venta", f"venta:{venta_id}")
 
         con.commit()
         return {
@@ -639,6 +658,17 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
         )
         anulacion_id = cur.lastrowid
 
+        # Se devuelve solo lo que la venta desconto de verdad (su movimiento
+        # 'venta'): una opcion o un articulo que empezo a contar stock despues
+        # no debe ganar unidades que nunca salieron.
+        ref = f"venta:{venta_id}"
+
+        def desconto(articulo_id, opcion_id):
+            return con.execute(
+                "SELECT 1 FROM movimientos_stock WHERE motivo = 'venta' AND referencia = ? "
+                "AND articulo_id = ? AND opcion_id IS ?", (ref, articulo_id, opcion_id),
+            ).fetchone() is not None
+
         for it in items:
             cur_item = con.execute(
                 "INSERT INTO venta_items (venta_id, articulo_id, nombre, precio_unitario, "
@@ -661,14 +691,20 @@ def anular_venta(venta_id: int, motivo: Optional[str] = None):
                 )
                 # La bebida vuelve al estante (si la opcion aun existe y
                 # sigue contando stock; si no, el UPDATE no hace nada).
-                if o["opcion_id"] is not None:
+                if o["opcion_id"] is not None and desconto(it["articulo_id"], o["opcion_id"]):
                     db.registrar_movimiento_opcion(con, o["opcion_id"], it["cantidad"],
-                                                   "anulacion", f"venta:{venta_id}")
-            db.registrar_movimiento(con, it["articulo_id"], it["cantidad"],
-                                    "anulacion", f"venta:{venta_id}")
+                                                   "anulacion", ref)
+            if desconto(it["articulo_id"], None):
+                db.registrar_movimiento(con, it["articulo_id"], it["cantidad"], "anulacion", ref)
 
         con.execute("UPDATE ventas SET estado = 'anulada' WHERE id = ?", (venta_id,))
         con.commit()
+        # Sin pedido no hay a quien avisar: fuera el numero. La anulacion ya
+        # quedo hecha; si esto falla no se responde error (limpiar_viejos lo cubre).
+        try:
+            wsp.al_entregar(venta_id)
+        except Exception as e:
+            print(f"[whatsapp] no se pudieron cancelar los avisos de la venta {venta_id}: {e}")
         return {"ok": True, "anulacion_id": anulacion_id}
     except HTTPException:
         con.rollback()
@@ -779,12 +815,14 @@ def _cambiar_estado(venta_id: int, nuevo: str, campo_fecha: Optional[str]):
     con = db.conectar()
     try:
         v = con.execute(
-            "SELECT numero_pedido, estado_pedido FROM ventas WHERE id = ?", (venta_id,)
+            "SELECT numero_pedido, estado_pedido, estado FROM ventas WHERE id = ?", (venta_id,)
         ).fetchone()
         if not v:
             raise HTTPException(404, "No existe ese pedido")
         if v["numero_pedido"] is None:
             raise HTTPException(400, "Esa venta no genero pedido")
+        if v["estado"] == "anulada":
+            raise HTTPException(400, "Esa venta esta anulada")
 
         if campo_fecha:
             con.execute(
@@ -840,11 +878,7 @@ def registrar_aviso(venta_id: int, a: AvisoEntrada):
 
 # ===================================================================== turnos
 
-class AperturaTurno(BaseModel):
-    fondo_inicial: int = Field(ge=0)
-
-
-class FondoTurno(BaseModel):
+class FondoTurno(BaseModel):          # al abrir y al corregir el fondo
     fondo_inicial: int = Field(ge=0)
 
 
@@ -968,6 +1002,7 @@ def _informe_turno(con, turno_id):
         "FROM ventas WHERE turno_id = ? ORDER BY id", (turno_id,))]
 
     return {
+        "abierto": t["cerrado_en"] is None,
         "turno": {
             "id": t["id"], "fecha": t["fecha"],
             "abierto_en": t["abierto_en"], "cerrado_en": t["cerrado_en"],
@@ -1013,24 +1048,20 @@ def turno_actual():
         t = _turno_abierto(con)
         if not t:
             return {"abierto": False}
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
 
 @app.post("/api/turnos/abrir")
-def abrir_turno(a: AperturaTurno):
+def abrir_turno(a: FondoTurno):
     con = db.conectar()
     try:
         if _turno_abierto(con):
             raise HTTPException(400, "Ya hay un turno abierto. Cierralo antes de abrir otro.")
         tid = _abrir_turno(con, a.fondo_inicial)
         con.commit()
-        inf = _informe_turno(con, tid)
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, tid)
     finally:
         con.close()
 
@@ -1047,9 +1078,7 @@ def corregir_fondo(f: FondoTurno):
         con.execute("UPDATE turnos SET fondo_inicial = ?, abierto_auto = 0 WHERE id = ?",
                     (f.fondo_inicial, t["id"]))
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
@@ -1069,9 +1098,7 @@ def movimiento_caja(m: MovimientoCaja):
             (db.hoy(), t["id"], m.tipo, m.monto, m.motivo, db.ahora()),
         )
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
@@ -1087,9 +1114,7 @@ def borrar_movimiento(mov_id: int):
         con.execute("DELETE FROM movimientos_caja WHERE id = ? AND turno_id = ?",
                     (mov_id, t["id"]))
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
@@ -1098,6 +1123,9 @@ def borrar_movimiento(mov_id: int):
 def cerrar_turno(c: CierreTurno):
     con = db.conectar()
     try:
+        # Tomada la base desde ya: una venta que entrara entre calcular lo
+        # esperado y cerrar quedaria en un turno cerrado sin estar en su cuadre.
+        con.execute("BEGIN IMMEDIATE")
         t = _turno_abierto(con)
         if not t:
             raise HTTPException(400, "No hay turno abierto")
@@ -1146,6 +1174,14 @@ def informe_turno(turno_id: int):
         con.close()
 
 
+def _celda(valor):
+    """Un texto que empieza con = + - @ Excel lo toma como formula: se le
+    antepone ' para que se vea tal cual. Los numeros (negativos incluidos) no."""
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@"):
+        return "'" + valor
+    return valor
+
+
 @app.get("/api/turnos/{turno_id}/ventas.csv")
 def ventas_turno_csv(turno_id: int):
     """Las ventas del turno en CSV, para el contador o para Excel."""
@@ -1174,10 +1210,11 @@ def ventas_turno_csv(turno_id: int):
                         "SELECT nombre, padre FROM venta_item_opciones "
                         "WHERE venta_item_id = ? ORDER BY id", (it["id"],))
                 )
-                w.writerow([v["id"], v["creada_en"][11:16], v["numero_pedido"] or "",
-                            v["estado"], v["medio_pago"], v["neto"], v["iva"], v["total"],
-                            it["nombre"], ops, it["cantidad"], it["precio_unitario"],
-                            it["subtotal"]])
+                w.writerow([_celda(x) for x in (
+                    v["id"], v["creada_en"][11:16], v["numero_pedido"] or "",
+                    v["estado"], v["medio_pago"], v["neto"], v["iva"], v["total"],
+                    it["nombre"], ops, it["cantidad"], it["precio_unitario"],
+                    it["subtotal"])])
         # BOM para que Excel en Windows abra los acentos bien
         cuerpo = "﻿" + buf.getvalue()
         return Response(

@@ -564,7 +564,7 @@ function pintarCarro() {
 }
 
 function cobrar(medio) {
-  if (!carro.length) return;
+  if (!carro.length || cobrando) return;
   medioPendiente = medio;
   if (medio === "efectivo") {
     const total = carro.reduce((s, l) => s + l.precio * l.cantidad, 0);
@@ -626,7 +626,23 @@ function confirmarEfectivo() {
   enviar("efectivo", recibido);
 }
 
+// Mientras una venta viaja al servidor no se puede cobrar otra: un doble
+// F2 o un doble clic cobraria dos veces el mismo carro.
+let cobrando = false;
+
 async function enviar(medio, recibido) {
+  if (cobrando) return;
+  cobrando = true;
+  for (const b of ["b1", "b2", "b3"]) $(b).disabled = true;
+  try {
+    await enviarVenta(medio, recibido);
+  } finally {
+    cobrando = false;
+    pintarCarro();
+  }
+}
+
+async function enviarVenta(medio, recibido) {
   const cuerpo = {
     items: carro.map(l => ({
       articulo_id: l.articulo_id,
@@ -799,6 +815,7 @@ async function respaldarAhora() {
 $("buscar").addEventListener("input", filtrar);
 
 document.addEventListener("keydown", e => {
+  if (cobrando) { e.preventDefault(); return; }
   const capaListo = $("capa-listo").classList.contains("ver");
   const capaEfvo = $("capa-efectivo").classList.contains("ver");
   const capaOpc = $("capa-opciones").classList.contains("ver");
