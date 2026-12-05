@@ -871,11 +871,7 @@ def registrar_aviso(venta_id: int, a: AvisoEntrada):
 
 # ===================================================================== turnos
 
-class AperturaTurno(BaseModel):
-    fondo_inicial: int = Field(ge=0)
-
-
-class FondoTurno(BaseModel):
+class FondoTurno(BaseModel):          # al abrir y al corregir el fondo
     fondo_inicial: int = Field(ge=0)
 
 
@@ -999,6 +995,7 @@ def _informe_turno(con, turno_id):
         "FROM ventas WHERE turno_id = ? ORDER BY id", (turno_id,))]
 
     return {
+        "abierto": t["cerrado_en"] is None,
         "turno": {
             "id": t["id"], "fecha": t["fecha"],
             "abierto_en": t["abierto_en"], "cerrado_en": t["cerrado_en"],
@@ -1044,24 +1041,20 @@ def turno_actual():
         t = _turno_abierto(con)
         if not t:
             return {"abierto": False}
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
 
 @app.post("/api/turnos/abrir")
-def abrir_turno(a: AperturaTurno):
+def abrir_turno(a: FondoTurno):
     con = db.conectar()
     try:
         if _turno_abierto(con):
             raise HTTPException(400, "Ya hay un turno abierto. Cierralo antes de abrir otro.")
         tid = _abrir_turno(con, a.fondo_inicial)
         con.commit()
-        inf = _informe_turno(con, tid)
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, tid)
     finally:
         con.close()
 
@@ -1078,9 +1071,7 @@ def corregir_fondo(f: FondoTurno):
         con.execute("UPDATE turnos SET fondo_inicial = ?, abierto_auto = 0 WHERE id = ?",
                     (f.fondo_inicial, t["id"]))
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
@@ -1100,9 +1091,7 @@ def movimiento_caja(m: MovimientoCaja):
             (db.hoy(), t["id"], m.tipo, m.monto, m.motivo, db.ahora()),
         )
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
@@ -1118,9 +1107,7 @@ def borrar_movimiento(mov_id: int):
         con.execute("DELETE FROM movimientos_caja WHERE id = ? AND turno_id = ?",
                     (mov_id, t["id"]))
         con.commit()
-        inf = _informe_turno(con, t["id"])
-        inf["abierto"] = True
-        return inf
+        return _informe_turno(con, t["id"])
     finally:
         con.close()
 
