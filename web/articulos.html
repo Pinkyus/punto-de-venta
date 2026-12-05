@@ -469,6 +469,7 @@ async function contarStock(id) {
 }
 
 async function borrarOpcion(id) {
+  if (!confirm("¿Borrar esta opción y todo lo que cuelga de ella?\n\nLas ventas ya hechas no cambian.")) return;
   await fetch(`/api/opciones/${id}`, { method: "DELETE" });
   refrescarOpc();
 }
