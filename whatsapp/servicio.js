@@ -184,7 +184,7 @@ async function enviar(telefono, texto) {
   const [info] = await sock.onWhatsApp(digitos)
   if (!info?.exists) throw Object.assign(new Error('Ese numero no tiene WhatsApp'), { codigo: 404 })
   const r = await enviarA(info.jid, texto)
-  log(`a ...${digitos.slice(-4)}: ${texto}`)
+  log(`mensaje a ...${digitos.slice(-4)}`)
   return r?.key?.id || null
 }
 
