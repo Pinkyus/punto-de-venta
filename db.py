@@ -396,11 +396,18 @@ def iniciar():
         # como estaba: si la migracion sale mal, se vuelve a esta.
         if _migraciones_pendientes(con):
             copia = RUTA_DB + datetime.now().strftime(".pre-migracion-%Y%m%d-%H%M%S")
-            destino = sqlite3.connect(copia)
+            # A un .tmp y se renombra solo si termino: nunca una copia a medias
+            # con nombre de copia buena.
+            destino = sqlite3.connect(copia + ".tmp")
             try:
                 con.backup(destino)
-            finally:
                 destino.close()
+                os.replace(copia + ".tmp", copia)
+            except BaseException:
+                destino.close()
+                if os.path.exists(copia + ".tmp"):
+                    os.remove(copia + ".tmp")
+                raise
             print(f"[base] copia antes de migrar: {copia}")
         con.executescript(ESQUEMA)
         migrar(con)
